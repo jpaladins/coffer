@@ -18,6 +18,15 @@ sealed class CofferException(message: String) : Exception(message) {
     class Closed : CofferException("vault is locked")
     /** The SAF grant was revoked or the file moved/deleted. */
     class PermissionLost(val detail: String) : CofferException(detail)
+    /**
+     * The document lives in another app's storage (a cloud drive): writes made
+     * in place may never be uploaded, so Coffer does not write there.
+     */
+    class RemoteStorage : CofferException("the file is not on this phone's storage")
+    /** An operation of the same kind is still running. */
+    class Busy : CofferException("another operation is running")
+    /** The phone (not the container) has only [available] bytes free. */
+    class DeviceFull(val available: Long) : CofferException("only $available bytes free on the phone")
     /** The write would touch the protected hidden volume; nothing was written. */
     class HiddenVolumeProtected : CofferException("write blocked to protect the hidden volume")
     class NoSpace : CofferException("no space left in the volume")

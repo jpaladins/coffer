@@ -13,6 +13,7 @@ import dagger.hilt.components.SingletonComponent
 interface AppEntryPoint {
     fun sessions(): SessionManager
     fun exporter(): Exporter
+    fun guard(): app.coffer.security.LockGuard
     fun settings(): app.coffer.security.SecuritySettings
     fun thumbnails(): app.coffer.browser.ThumbnailLoader
 }

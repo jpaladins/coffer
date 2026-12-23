@@ -28,16 +28,28 @@ class UpdateViewModel @Inject constructor(
         updates.check()
     }
 
-    fun onUpdate(launcher: ActivityResultLauncher<IntentSenderRequest>) {
-        // The Play Store dialog is not "leaving the app": keep the app lock away.
-        guard.acquirePicker()
-        if (!updates.start(launcher)) guard.releasePicker()
-    }
+    private var holding = false
+
+    fun onUpdate(launcher: ActivityResultLauncher<IntentSenderRequest>) =
+        updates.start(launcher, onShown = ::hold, onFailed = ::letGo)
 
     fun onFlowClosed() {
-        guard.releasePicker()
+        letGo()
         updates.check()
     }
+
+    /** The Play Store dialog is not "leaving the app": keep the app lock away while it is up. */
+    private fun hold() {
+        if (!holding) guard.acquirePicker()
+        holding = true
+    }
+
+    private fun letGo() {
+        if (holding) guard.releasePicker()
+        holding = false
+    }
+
+    override fun onCleared() = letGo()
 
     fun onInstall() = updates.install()
 

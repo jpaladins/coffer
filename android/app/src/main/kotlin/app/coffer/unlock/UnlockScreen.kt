@@ -140,6 +140,7 @@ fun UnlockScreen(viewModel: UnlockViewModel, onBack: () -> Unit, onUnlocked: (St
     }
     val resolver = LocalContext.current.contentResolver
     val keyfilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        viewModel.onPicker(false)
         uri?.let {
             val name = ContentResolverAccess(resolver).displayName(it.toString()) ?: it.lastPathSegment ?: "keyfile"
             viewModel.onAddKeyfile(it.toString(), name)
@@ -151,7 +152,7 @@ fun UnlockScreen(viewModel: UnlockViewModel, onBack: () -> Unit, onUnlocked: (St
         onBack = { viewModel.onCancel(); onBack() },
         onPimChange = viewModel::onPimChange,
         onPrfChange = viewModel::onPrfChange,
-        onAddKeyfile = { keyfilePicker.launch(arrayOf("*/*")) },
+        onAddKeyfile = { viewModel.onPicker(true); keyfilePicker.launch(arrayOf("*/*")) },
         onRemoveKeyfile = viewModel::onRemoveKeyfile,
         onReadOnlyChange = viewModel::onReadOnlyChange,
         onProtectHiddenChange = viewModel::onProtectHiddenChange,

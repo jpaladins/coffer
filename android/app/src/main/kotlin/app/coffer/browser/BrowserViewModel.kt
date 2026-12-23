@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.browser
 
+import kotlinx.coroutines.delay
+import app.coffer.transfer.ExportManager
+import app.coffer.transfer.ExportItem
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.coffer.data.CofferException
@@ -9,7 +12,6 @@ import app.coffer.data.SessionManager
 import app.coffer.data.VaultHandle
 import app.coffer.data.childPath
 import app.coffer.data.removeRecursive
-import app.coffer.platform.Exporter
 import app.coffer.platform.IoDispatcher
 import app.coffer.security.LockGuard
 import app.coffer.transfer.ImportResult
@@ -18,7 +20,6 @@ import app.coffer.transfer.TransferProgress
 import app.coffer.settings.BrowserLayout
 import app.coffer.settings.SortOrder
 import app.coffer.settings.UiPrefs
-import app.coffer.util.MimeTypes
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -45,6 +46,8 @@ data class BrowserUiState(
     val hiddenProtected: Boolean = false,
     /** Writing was requested but the file grant or provider is read-only. */
     val writeDenied: Boolean = false,
+    /** Read-only because the container is in a cloud drive. */
+    val remote: Boolean = false,
     val freeBytes: Long? = null,
     /** Import running in this vault. */
     val transfer: TransferProgress? = null,
@@ -84,13 +87,14 @@ sealed interface BrowserEffect {
     data class Imported(val result: ImportResult) : BrowserEffect
 }
 
-private const val CHUNK = 1 shl 20
+/** Time for the other app to open a shared file before auto-lock may run ("lock immediately"). */
+private const val SHARE_GRACE_MS = 15_000L
 
 @HiltViewModel(assistedFactory = BrowserViewModel.Factory::class)
 class BrowserViewModel @AssistedInject constructor(
     @Assisted private val vaultId: String,
     private val sessions: SessionManager,
-    private val exporter: Exporter,
+    private val exports: ExportManager,
     @IoDispatcher private val io: CoroutineDispatcher,
     private val transfers: TransferManager,
     private val guard: LockGuard,
@@ -111,7 +115,7 @@ class BrowserViewModel @AssistedInject constructor(
         sessions.session(vaultId)?.let { s ->
             val info = s.handle.info
             _uiState.update {
-                it.copy(writable = info.writable, hiddenProtected = info.hiddenProtected, writeDenied = s.writeDenied)
+                it.copy(writable = info.writable, hiddenProtected = info.hiddenProtected, writeDenied = s.writeDenied, remote = s.remote)
             }
         }
         load("/")
@@ -121,6 +125,24 @@ class BrowserViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             transfers.progress.collect { p -> _uiState.update { it.copy(transfer = p?.takeIf { p.vaultId == vaultId }) } }
+        }
+        viewModelScope.launch {
+            exports.progress.collect { p ->
+                _uiState.update { it.copy(exportProgress = p?.takeIf { p.vaultId == vaultId }?.fraction) }
+            }
+        }
+        viewModelScope.launch {
+            exports.results.collect { r ->
+                if (r.vaultId != vaultId || r.cancelled) return@collect
+                val error = r.error
+                _effects.send(
+                    when {
+                        error != null -> BrowserEffect.ExportFailed(error)
+                        r.items.size == 1 -> BrowserEffect.Exported(r.items.single().name)
+                        else -> BrowserEffect.ExportedMany(r.exported)
+                    },
+                )
+            }
         }
         viewModelScope.launch {
             transfers.results.collect { r ->
@@ -206,53 +228,9 @@ class BrowserViewModel @AssistedInject constructor(
         val s = _uiState.value
         val files = s.visible.filter { !it.isDir && it.name in s.selected }
         if (files.isEmpty()) return
-        val h = handle() ?: return run { _effects.trySend(BrowserEffect.Exit) }
-        val total = files.sumOf { it.size }.coerceAtLeast(1)
         val dir = s.path
-        _uiState.update { it.copy(exportProgress = 0f, selected = emptySet()) }
-        guard.acquire()
-        viewModelScope.launch {
-            try {
-                var done = 0L
-                withContext(io) {
-                    files.forEach { e ->
-                        val target = exporter.createInTree(treeUri, e.name, MimeTypes.mime(e.name))
-                        copyOut(h, childPath(dir, e.name), target) { n ->
-                            done += n
-                            _uiState.update { it.copy(exportProgress = (done.toFloat() / total).coerceAtMost(1f)) }
-                        }
-                    }
-                }
-                _effects.send(BrowserEffect.ExportedMany(files.size))
-            } catch (e: CofferException) {
-                _effects.send(BrowserEffect.ExportFailed(e))
-            } catch (e: java.io.IOException) {
-                _effects.send(BrowserEffect.ExportFailed(CofferException.Io(e.message ?: "write failed")))
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: RuntimeException) {
-                // A revoked folder permission or a provider bug: report it, do not crash.
-                _effects.send(BrowserEffect.ExportFailed(CofferException.Io(e.message ?: "write failed")))
-            } finally {
-                guard.release()
-                _uiState.update { it.copy(exportProgress = null) }
-            }
-        }
-    }
-
-    /** Streams one file to a SAF document in 1 MiB chunks, wiping each chunk after use. */
-    private fun copyOut(h: VaultHandle, path: String, targetUri: String, onBytes: (Int) -> Unit) {
-        exporter.openSink(targetUri).use { out ->
-            var off = 0L
-            while (true) {
-                val chunk = h.read(path, off, CHUNK)
-                if (chunk.isEmpty()) break
-                out.write(chunk)
-                onBytes(chunk.size)
-                chunk.fill(0)
-                off += chunk.size
-            }
-        }
+        _uiState.update { it.copy(selected = emptySet()) }
+        export(files.map { ExportItem(childPath(dir, it.name), it.size, tree = treeUri) })
     }
 
     fun onOpen(entry: Entry) {
@@ -285,11 +263,28 @@ class BrowserViewModel @AssistedInject constructor(
     fun onImport(uris: List<String>) {
         if (uris.isEmpty()) return
         if (!transfers.import(vaultId, _uiState.value.path, uris)) {
-            _effects.trySend(BrowserEffect.Failed(CofferException.Io("another import is running")))
+            _effects.trySend(BrowserEffect.Failed(CofferException.Busy()))
         }
     }
 
     fun onCancelImport() = transfers.cancel()
+
+    fun onCancelExport() = exports.cancel()
+
+    /**
+     * "Open with" was tapped. Once the other app opens the file it keeps
+     * auto-lock away itself (IdleHold); this covers the time until then.
+     */
+    fun onShareStarted() {
+        guard.acquire()
+        viewModelScope.launch {
+            try {
+                delay(SHARE_GRACE_MS)
+            } finally {
+                guard.release()
+            }
+        }
+    }
 
     fun onNewFolder(name: String) = mutate { h, dir -> h.mkdir(childPath(dir, name.trim())) }
 
@@ -334,30 +329,10 @@ class BrowserViewModel @AssistedInject constructor(
         }
     }
 
-    /** Streams the file to the SAF destination in 1 MiB chunks. */
-    fun onExport(path: String, size: Long, targetUri: String) {
-        val h = handle() ?: return run { _effects.trySend(BrowserEffect.Exit) }
-        _uiState.update { it.copy(exportProgress = 0f) }
-        guard.acquire()
-        viewModelScope.launch {
-            try {
-                withContext(io) {
-                    var off = 0L
-                    copyOut(h, path, targetUri) { n ->
-                        off += n
-                        val p = if (size > 0) off.toFloat() / size else 1f
-                        _uiState.update { it.copy(exportProgress = p.coerceAtMost(1f)) }
-                    }
-                }
-                _effects.send(BrowserEffect.Exported(path.substringAfterLast('/')))
-            } catch (e: CofferException) {
-                _effects.send(BrowserEffect.ExportFailed(e))
-            } catch (e: java.io.IOException) {
-                _effects.send(BrowserEffect.ExportFailed(CofferException.Io(e.message ?: "write failed")))
-            } finally {
-                guard.release()
-                _uiState.update { it.copy(exportProgress = null) }
-            }
-        }
+    /** Copies one file to the document picked by the user. */
+    fun onExport(path: String, size: Long, targetUri: String) = export(listOf(ExportItem(path, size, document = targetUri)))
+
+    private fun export(items: List<ExportItem>) {
+        if (!exports.export(vaultId, items)) _effects.trySend(BrowserEffect.ExportFailed(CofferException.Busy()))
     }
 }

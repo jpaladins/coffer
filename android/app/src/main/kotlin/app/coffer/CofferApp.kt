@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer
 
+import android.os.SystemClock
 import android.app.Application
 import android.content.Intent
 import app.coffer.provider.VaultFileProvider
@@ -17,7 +18,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import app.coffer.security.LockGuard
-import app.coffer.transfer.TransferManager
+import app.coffer.transfer.OngoingWork
 import app.coffer.transfer.TransferService
 import app.coffer.security.AppLock
 import app.coffer.browser.ThumbnailCache
@@ -27,7 +28,7 @@ class CofferApp : Application() {
     @Inject lateinit var sessions: SessionManager
     @Inject lateinit var settings: SecuritySettings
     @Inject lateinit var guard: LockGuard
-    @Inject lateinit var transfers: TransferManager
+    @Inject lateinit var ongoing: OngoingWork
     @Inject lateinit var appLock: AppLock
     @Inject lateinit var thumbnails: ThumbnailCache
 
@@ -40,10 +41,10 @@ class CofferApp : Application() {
             thumbnails.clear(s.ref.id)
         }
         val main = MainScope()
-        val autoLock = AutoLock(main, settings::currentAutoLockMs, guard.held, sessions::closeAll)
-        // A transfer gets a foreground service, so the process survives in background.
+        val autoLock = AutoLock(main, settings::currentAutoLockMs, guard.held, SystemClock::elapsedRealtime, sessions::closeAll)
+        // A long operation gets a foreground service, so the process survives in background.
         main.launch {
-            transfers.progress.map { it != null }.distinctUntilChanged().collect { active ->
+            ongoing.current.map { it != null }.distinctUntilChanged().collect { active ->
                 if (active) runCatching { TransferService.start(this@CofferApp) }
             }
         }

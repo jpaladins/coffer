@@ -18,8 +18,11 @@ android {
         applicationId = "com.coffer.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.1.6b"
+        versionCode = 12
+        versionName = "0.1.7b"
+        // Only the ABIs the native core is built for: libraries that also ship
+        // 32-bit x86 would make the app installable there, and crash at start.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // The release key lives outside the repository (scripts/new-keystore.ps1).

@@ -16,7 +16,9 @@ import app.coffer.data.NativeVaults
 import app.coffer.data.SessionManager
 import app.coffer.data.VaultHandle
 import app.coffer.data.VolumeInfo
+import app.coffer.create.containerFileName
 import app.coffer.security.LockGuard
+import app.coffer.transfer.OngoingWork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -34,6 +36,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+
+/** The file Android creates when the user chooses where to save. */
+private const val DOC = "content://d/Coffer.hc"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CreateViewModelTest {
@@ -62,7 +67,10 @@ class CreateViewModelTest {
         override fun deleteDocument(uri: String) { deleted += uri }
     }
 
-    private class Env(val vm: CreateViewModel, val native: Native, val opener: Opener, val store: FakeStore, val guard: LockGuard)
+    private class Env(
+        val vm: CreateViewModel, val native: Native, val opener: Opener, val store: FakeStore, val guard: LockGuard,
+        val docs: FakeDocuments, val ongoing: OngoingWork,
+    )
 
     private fun TestScope.env(fail: CofferException? = null, available: Long? = null): Env {
         val store = FakeStore()
@@ -71,11 +79,12 @@ class CreateViewModelTest {
         val sm = SessionManager(store, native, opener, StandardTestDispatcher(testScheduler), { 1L shl 30 })
         val guard = LockGuard()
         val docs = FakeDocuments().also { it.available = available }
-        return Env(CreateViewModel(sm, native, docs, guard), native, opener, store, guard)
+        val ongoing = OngoingWork()
+        return Env(CreateViewModel(sm, native, docs, guard, ongoing), native, opener, store, guard, docs, ongoing)
     }
 
     private fun CreateViewModel.ready() {
-        onLocationPicked("content://d/Coffer.hc")
+        onNameChange("Personale")
         onSizeChange("64")
     }
 
@@ -85,12 +94,13 @@ class CreateViewModelTest {
     }
 
     @Test
-    fun next_blocked_until_location_valid() = runTest {
+    fun next_blocked_until_name_valid() = runTest {
         val vm = env().vm
-        assertEquals(app.coffer.create.CreateStep.Location, vm.uiState.value.step)
+        vm.onNameChange("  ")
+        assertEquals(app.coffer.create.CreateStep.Name, vm.uiState.value.step)
         vm.onNext()
-        assertEquals(app.coffer.create.CreateStep.Location, vm.uiState.value.step)
-        vm.onLocationPicked("content://d/Coffer.hc")
+        assertEquals(app.coffer.create.CreateStep.Name, vm.uiState.value.step)
+        vm.onNameChange("Personale")
         vm.onNext()
         assertEquals(app.coffer.create.CreateStep.Size, vm.uiState.value.step)
         vm.onSizeChange("1")
@@ -125,19 +135,20 @@ class CreateViewModelTest {
         assertEquals(app.coffer.create.CreateStep.Password, vm.uiState.value.step)
         assertTrue(vm.onBack())
         assertTrue(vm.onBack())
-        assertEquals(app.coffer.create.CreateStep.Location, vm.uiState.value.step)
+        assertEquals(app.coffer.create.CreateStep.Name, vm.uiState.value.step)
         assertFalse(vm.onBack())
         val s = vm.uiState.value
         assertEquals("64", s.sizeText)
         assertEquals("Serpent", s.cipher)
-        assertEquals("content://d/Coffer.hc", s.locationUri)
+        assertEquals("Personale.hc", s.fileName)
     }
 
     @Test
     fun create_disabled_until_valid() = runTest {
         val vm = env().vm
-        assertEquals(Blocker.NO_LOCATION, vm.blocker("pw".toCharArray(), "pw".toCharArray()))
-        vm.onLocationPicked("content://d/Coffer.hc")
+        vm.onNameChange("")
+        assertEquals(Blocker.NO_NAME, vm.blocker("pw".toCharArray(), "pw".toCharArray()))
+        vm.onNameChange("Personale")
         vm.onSizeChange("")
         assertEquals(Blocker.SIZE_INVALID, vm.blocker("pw".toCharArray(), "pw".toCharArray()))
         vm.onSizeUnitGb(false)
@@ -151,25 +162,62 @@ class CreateViewModelTest {
         assertNull(vm.blocker(CharArray(0), CharArray(0)))
     }
 
+    @Test
+    fun file_name_is_clean_and_has_an_extension() {
+        assertEquals("Personale.hc", containerFileName("Personale"))
+        assertEquals("Foto 2026.hc", containerFileName("  Foto 2026 "))
+        assertEquals("a_b.hc", containerFileName("a/b"))
+        assertEquals("disk.img", containerFileName("disk.img"))
+        assertEquals("v1.2.hc", containerFileName("v1.2"))
+        assertEquals("", containerFileName(" ... "))
+    }
+
+    /** Nothing touches the storage before the user has chosen where to save. */
+    @Test
+    fun no_file_exists_until_create() = runTest {
+        val e = env()
+        e.vm.ready()
+        repeat(2) { e.vm.onNext() }
+        e.vm.onNext("pw".toCharArray(), "pw".toCharArray())
+        assertEquals(app.coffer.create.CreateStep.Review, e.vm.uiState.value.step)
+        assertTrue(e.docs.persisted.isEmpty())
+        assertNull(e.native.options)
+    }
+
     /** Review P5 #1: a container larger than the free space must not be created. */
     @Test
-    fun size_over_available_space_is_blocked() = runTest {
+    fun size_over_available_space_is_refused_and_leaves_no_file() = runTest {
         val e = env(available = 50L shl 20)
         e.vm.ready() // 64 MB
-        assertEquals(Blocker.SIZE_TOO_LARGE, e.vm.blocker("pw".toCharArray(), "pw".toCharArray()))
-        e.vm.onSizeChange("40")
-        assertNull(e.vm.blocker("pw".toCharArray(), "pw".toCharArray()))
-        e.vm.onSizeChange("64")
-        e.vm.onCreate("pw".toCharArray(), "pw".toCharArray())
+        e.vm.onCreate(DOC, "pw".toCharArray(), "pw".toCharArray())
         advanceUntilIdle()
         assertNull(e.native.options)
+        assertEquals(listOf(DOC), e.docs.deleted)
+        val phase = e.vm.uiState.value.phase
+        assertTrue(phase is CreatePhase.Error && phase.error is CofferException.DeviceFull)
+        e.vm.onSizeChange("40")
+        e.vm.onCreate(DOC, "pw".toCharArray(), "pw".toCharArray())
+        advanceUntilIdle()
+        assertEquals(40L shl 20, e.native.options!!.size)
+    }
+
+    /** Android may recreate the screen while the user picks a place: the passwords are gone. */
+    @Test
+    fun lost_passwords_ask_again_and_leave_no_file() = runTest {
+        val e = env()
+        e.vm.ready()
+        e.vm.onCreate(DOC, CharArray(0), CharArray(0))
+        advanceUntilIdle()
+        assertNull(e.native.options)
+        assertEquals(listOf(DOC), e.docs.deleted)
+        assertEquals(app.coffer.create.CreateStep.Password, e.vm.uiState.value.step)
     }
 
     @Test
     fun create_success_adds_vault_and_navigates() = runTest {
         val e = env()
         e.vm.ready()
-        e.vm.onCreate("good-pass".toCharArray(), "good-pass".toCharArray())
+        e.vm.onCreate(DOC, "good-pass".toCharArray(), "good-pass".toCharArray())
         advanceUntilIdle()
         val fx = e.vm.effects.first()
         assertTrue(fx is CreateEffect.Opened)
@@ -180,26 +228,27 @@ class CreateViewModelTest {
         assertEquals("SHA-512", e.native.options!!.prf)
         assertTrue(e.store.state.value.any { it.uri == "content://d/Coffer.hc" })
         assertEquals(0, e.guard.held.value)
+        assertNull(e.ongoing.current.value)
     }
 
     @Test
     fun create_failure_deletes_document_and_adds_nothing() = runTest {
         val e = env(CofferException.NoSpace())
         e.vm.ready()
-        e.vm.onCreate("good-pass".toCharArray(), "good-pass".toCharArray())
+        e.vm.onCreate(DOC, "good-pass".toCharArray(), "good-pass".toCharArray())
         advanceUntilIdle()
         val phase = e.vm.uiState.value.phase
         assertTrue(phase is CreatePhase.Error && phase.error is CofferException.NoSpace)
         assertEquals(listOf("content://d/Coffer.hc"), e.opener.deleted)
         assertTrue(e.store.state.value.isEmpty())
-        assertNull(e.vm.uiState.value.locationUri) // must pick a new file
+        assertEquals("Personale.hc", e.vm.uiState.value.fileName) // what was typed stays for another try
     }
 
     @Test
     fun cancel_deletes_document() = runTest {
         val e = env(CofferException.Cancelled())
         e.vm.ready()
-        e.vm.onCreate("good-pass".toCharArray(), "good-pass".toCharArray())
+        e.vm.onCreate(DOC, "good-pass".toCharArray(), "good-pass".toCharArray())
         advanceUntilIdle()
         assertEquals(CreatePhase.Idle, e.vm.uiState.value.phase)
         assertEquals(listOf("content://d/Coffer.hc"), e.opener.deleted)
@@ -211,7 +260,7 @@ class CreateViewModelTest {
         e.vm.ready()
         val pw = "good-pass".toCharArray()
         val confirm = "good-pass".toCharArray()
-        e.vm.onCreate(pw, confirm)
+        e.vm.onCreate(DOC, pw, confirm)
         advanceUntilIdle()
         assertTrue(pw.all { it == '\u0000' })
         assertTrue(confirm.all { it == '\u0000' })
@@ -222,9 +271,10 @@ class CreateViewModelTest {
     fun invalid_request_does_not_start() = runTest {
         val e = env()
         e.vm.ready()
-        e.vm.onCreate("a".toCharArray(), "b".toCharArray())
+        e.vm.onCreate(DOC, "a".toCharArray(), "b".toCharArray())
         advanceUntilIdle()
         assertNull(e.native.options)
+        assertEquals(listOf(DOC), e.docs.deleted)
     }
 
     @Test

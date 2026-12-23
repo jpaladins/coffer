@@ -50,7 +50,7 @@ class BrowserWriteTest {
         sm.unlock(ref, UnlockRequest("secret".toCharArray(), 0, emptyList(), null, writable = true), sm.newCancel())
         val guard = LockGuard()
         val transfers = TransferManager(sm, FakeSource(docs), guard, StandardTestDispatcher(testScheduler), this)
-        val vm = BrowserViewModel("v1", sm, FakeExporter(), StandardTestDispatcher(testScheduler), transfers, guard)
+        val vm = BrowserViewModel("v1", sm, app.coffer.transfer.ExportManager(sm, FakeExporter(), guard, StandardTestDispatcher(testScheduler), this), StandardTestDispatcher(testScheduler), transfers, guard)
         advanceUntilIdle()
         return Env(vm, sm, guard, transfers)
     }
@@ -287,7 +287,7 @@ class BrowserWriteTest {
         }
         val guard = LockGuard()
         val transfers = TransferManager(sm, src, guard, StandardTestDispatcher(testScheduler), this)
-        vm = BrowserViewModel("v1", sm, FakeExporter(), StandardTestDispatcher(testScheduler), transfers, guard)
+        vm = BrowserViewModel("v1", sm, app.coffer.transfer.ExportManager(sm, FakeExporter(), guard, StandardTestDispatcher(testScheduler), this), StandardTestDispatcher(testScheduler), transfers, guard)
         advanceUntilIdle()
         vm.onImport(listOf("content://d/in.bin"))
         advanceUntilIdle()

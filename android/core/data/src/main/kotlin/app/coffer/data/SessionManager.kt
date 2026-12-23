@@ -16,7 +16,10 @@ import kotlinx.coroutines.withContext
 interface FdOpener {
     /** Returns a detached, read-only file descriptor the caller now owns. */
     fun openReadFd(uri: String): Int
-    /** Like [openReadFd] but read-write; throws if the document is not writable. */
+    /**
+     * Like [openReadFd] but read-write; throws if the document is not
+     * writable, [CofferException.RemoteStorage] if it is not on the phone.
+     */
     fun openWriteFd(uri: String): Int
     /** First [maxBytes] bytes of a document (keyfiles). */
     fun readPrefix(uri: String, maxBytes: Int): ByteArray
@@ -63,6 +66,8 @@ data class VaultSession(
     val token: String = UUID.randomUUID().toString(),
     /** Writing was requested but the document could not be opened for it. */
     val writeDenied: Boolean = false,
+    /** Read-only because the container is in a cloud drive, not on the phone. */
+    val remote: Boolean = false,
 )
 
 /** VeraCrypt processes only the first 1 MiB of each keyfile. */
@@ -126,10 +131,14 @@ class SessionManager(
             try {
                 req.keyfileUris.forEach { keyfiles += platform { opener.readPrefix(it, KEYFILE_MAX) } }
                 var writable = req.writable
+                var remote = false
                 fun fd(): Int {
                     if (writable) {
                         try {
                             return opener.openWriteFd(ref.uri)
+                        } catch (_: CofferException.RemoteStorage) {
+                            writable = false
+                            remote = true
                         } catch (_: Exception) {
                             writable = false // read-only file or provider
                         }
@@ -152,7 +161,7 @@ class SessionManager(
                         throw e
                     }
                 }
-                val session = VaultSession(ref, handle, writeDenied = req.writable && !writable)
+                val session = VaultSession(ref, handle, writeDenied = req.writable && !writable, remote = remote)
                 val replaced = synchronized(lock) {
                     if (epoch != startEpoch) {
                         // closeAll() (auto-lock) ran while the KDF was busy.

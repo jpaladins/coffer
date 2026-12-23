@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.vaults
 
+import app.coffer.security.LockGuard
 import app.coffer.security.NoRememberedPasswords
 import app.coffer.security.RememberedPasswords
 import app.coffer.platform.FileStatus
@@ -53,7 +54,11 @@ class VaultsViewModel @Inject constructor(
     private val uiPrefs: UiPrefs,
     @IoDispatcher private val io: CoroutineDispatcher = Dispatchers.IO,
     private val remembered: RememberedPasswords = NoRememberedPasswords,
+    private val guard: LockGuard = LockGuard(),
 ) : ViewModel() {
+    /** The document picker is part of the app: the app lock stays off meanwhile. */
+    fun onPicker(open: Boolean) = if (open) guard.acquirePicker() else guard.releasePicker()
+
     /** Bumped when the list comes back on screen: free space may have changed. */
     private val refresh = MutableStateFlow(0)
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.unlock
 
+import app.coffer.security.LockGuard
 import app.coffer.platform.FileStatus
 import app.coffer.platform.DocumentAccess
 import androidx.lifecycle.ViewModel
@@ -73,6 +74,7 @@ class UnlockViewModel @AssistedInject constructor(
     private val remembered: RememberedPasswords = NoRememberedPasswords,
     private val uiPrefs: UiPrefs? = null,
     private val documents: DocumentAccess? = null,
+    private val guard: LockGuard = LockGuard(),
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -137,9 +139,23 @@ class UnlockViewModel @AssistedInject constructor(
     /** Volume not cleanly closed: continue read-only (recommended). */
     fun onDirtyReadOnly() {
         _uiState.update { it.copy(dirtyPrompt = false) }
-        runCatching { sessions.session(vaultId)?.handle?.makeReadOnly() }
-        _effects.trySend(UnlockEffect.NavigateToBrowser(vaultId))
+        val error = try {
+            sessions.session(vaultId)?.handle?.makeReadOnly()
+            null
+        } catch (e: CofferException) {
+            e
+        }
+        if (error == null) {
+            _effects.trySend(UnlockEffect.NavigateToBrowser(vaultId))
+        } else {
+            // Never fall back to a writable volume the user asked not to touch.
+            sessions.close(vaultId)
+            _uiState.update { it.copy(phase = UnlockPhase.Error(error)) }
+        }
     }
+
+    /** The keyfile picker is part of the app: the app lock stays off meanwhile. */
+    fun onPicker(open: Boolean) = if (open) guard.acquirePicker() else guard.releasePicker()
 
     fun onDirtyContinue() {
         _uiState.update { it.copy(dirtyPrompt = false) }

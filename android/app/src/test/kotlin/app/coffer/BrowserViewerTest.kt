@@ -63,7 +63,9 @@ class BrowserViewerTest {
     }
 
     private fun TestScope.browserVm(sm: SessionManager, exporter: FakeExporter = FakeExporter()) = BrowserViewModel(
-        "v1", sm, exporter, StandardTestDispatcher(testScheduler),
+        "v1", sm,
+        app.coffer.transfer.ExportManager(sm, exporter, app.coffer.security.LockGuard(), StandardTestDispatcher(testScheduler), this),
+        StandardTestDispatcher(testScheduler),
         app.coffer.transfer.TransferManager(sm, FakeSource(emptyMap()), app.coffer.security.LockGuard(), StandardTestDispatcher(testScheduler), backgroundScope),
         app.coffer.security.LockGuard(),
     )
@@ -181,8 +183,11 @@ class BrowserViewerTest {
     }
 }
 
-class FakeExporter : app.coffer.platform.Exporter {
+class FakeExporter : FakeExporterBase()
+
+open class FakeExporterBase : app.coffer.platform.Exporter {
     val sinks = mutableMapOf<String, ByteArrayOutputStream>()
-    override fun openSink(uri: String) = ByteArrayOutputStream().also { sinks[uri] = it }
+    override fun delete(uri: String) { sinks.remove(uri) }
+    override fun openSink(uri: String): ByteArrayOutputStream = ByteArrayOutputStream().also { sinks[uri] = it }
     override fun createInTree(treeUri: String, name: String, mime: String) = treeUri + "/" + name
 }

@@ -29,8 +29,12 @@ fun bannerState(state: UpdateState, dismissedCode: Int): UpdateState =
 interface AppUpdates {
     val state: StateFlow<UpdateState>
     fun check()
-    /** Returns false when the Play Store cannot start the update now. */
-    fun start(launcher: ActivityResultLauncher<IntentSenderRequest>): Boolean
+    /**
+     * Asks the Play Store to show its update dialog. [onShown] runs right
+     * before the dialog opens, [onFailed] if it then does not; neither runs
+     * when the Play Store does not answer or has nothing to offer any more.
+     */
+    fun start(launcher: ActivityResultLauncher<IntentSenderRequest>, onShown: () -> Unit, onFailed: () -> Unit)
     fun install()
 }
 
@@ -75,16 +79,15 @@ class PlayAppUpdates(context: Context) : AppUpdates {
         manager.appUpdateInfo.addOnFailureListener { _state.value = UpdateState.None }
     }
 
-    override fun start(launcher: ActivityResultLauncher<IntentSenderRequest>): Boolean {
-        val task = manager.appUpdateInfo
-        task.addOnSuccessListener { info ->
-            if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
-                runCatching {
-                    manager.startUpdateFlowForResult(info, launcher, AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build())
-                }
-            }
+    override fun start(launcher: ActivityResultLauncher<IntentSenderRequest>, onShown: () -> Unit, onFailed: () -> Unit) {
+        manager.appUpdateInfo.addOnSuccessListener { info ->
+            if (info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE) return@addOnSuccessListener check()
+            onShown()
+            val shown = runCatching {
+                manager.startUpdateFlowForResult(info, launcher, AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build())
+            }.getOrDefault(false)
+            if (!shown) onFailed()
         }
-        return true
     }
 
     override fun install() {

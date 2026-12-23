@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.di
 
+import app.coffer.transfer.ExportManager
+import app.coffer.transfer.OngoingWork
+import android.os.SystemClock
 import android.app.ActivityManager
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -72,6 +75,13 @@ object AppModule {
     @Provides
     fun documentAccess(a: ContentResolverAccess): DocumentAccess = a
 
+    @Provides @Singleton
+    fun ongoingWork() = OngoingWork()
+
+    @Provides @Singleton
+    fun exports(sessions: SessionManager, exporter: Exporter, guard: LockGuard, ongoing: OngoingWork) =
+        ExportManager(sessions, exporter, guard, Dispatchers.IO, CoroutineScope(SupervisorJob()), ongoing)
+
     @Provides
     fun exporter(@ApplicationContext ctx: Context): Exporter = ContentResolverExporter(ctx.contentResolver)
 
@@ -83,11 +93,11 @@ object AppModule {
         KeystoreRememberedPasswords(ctx, ds)
 
     @Provides @Singleton
-    fun appLock(settings: SecuritySettings) = AppLock(settings) { System.currentTimeMillis() }
+    fun appLock(settings: SecuritySettings) = AppLock(settings, SystemClock::elapsedRealtime) { System.currentTimeMillis() }
 
     @Provides @Singleton
-    fun transfers(sessions: SessionManager, access: ContentResolverAccess, guard: LockGuard) =
-        TransferManager(sessions, access, guard, Dispatchers.IO, CoroutineScope(SupervisorJob()))
+    fun transfers(sessions: SessionManager, access: ContentResolverAccess, guard: LockGuard, ongoing: OngoingWork) =
+        TransferManager(sessions, access, guard, Dispatchers.IO, CoroutineScope(SupervisorJob()), ongoing)
 
     @Provides @Singleton
     fun appUpdates(@ApplicationContext ctx: Context): AppUpdates = PlayAppUpdates(ctx)

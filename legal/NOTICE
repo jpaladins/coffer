@@ -20,3 +20,8 @@ recommended table from the exFAT specification, as written by Windows.
 Third-party code included in source form: core/third_party/fatfs (fatfs 0.3.6,
 MIT License, Copyright (c) 2017 Rafał Harabień), with local patches listed in
 core/third_party/fatfs/COFFER-PATCHES.md.
+
+The app also includes Google's in-app update library (com.google.android.play:
+app-update) and the Google Play services libraries it needs. They are
+proprietary, not free software, and are used only to ask the Play Store app on
+the phone whether a newer version exists.

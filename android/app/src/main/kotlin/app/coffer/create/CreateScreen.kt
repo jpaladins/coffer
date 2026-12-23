@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.create
 
+import androidx.compose.ui.platform.testTag
+import android.content.Intent
+import android.content.Context
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.semantics.contentType
@@ -107,26 +110,38 @@ import java.nio.ByteBuffer
 
 private val Pill = RoundedCornerShape(CofferRadii.field)
 
+/** "Save as" limited to the phone, SD cards and USB drives: a container cannot be written in a cloud drive. */
+private class CreateLocalDocument : ActivityResultContracts.CreateDocument("application/octet-stream") {
+    override fun createIntent(context: Context, input: String): Intent =
+        super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+}
+
 @Composable
 fun CreateScreen(viewModel: CreateViewModel, onBack: () -> Unit, onOpened: (String) -> Unit) {
     val guardPicker = viewModel::onPicker
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val haptics = rememberHaptics()
+    // Not rememberSaveable: passwords must never reach the saved-state Bundle.
+    val password = remember { TextFieldState() }
+    val confirm = remember { TextFieldState() }
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.effects.collect {
                 if (it is CreateEffect.Opened) {
                     haptics.confirm()
+                    password.clearText()
+                    confirm.clearText()
                     onOpened(it.vaultId)
                 }
             }
         }
     }
     val resolver = LocalContext.current.contentResolver
-    val location = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    // Last step on purpose: Android creates the file as soon as a place is chosen.
+    val saveAs = rememberLauncherForActivityResult(CreateLocalDocument()) { uri ->
         guardPicker(false)
-        uri?.let { viewModel.onLocationPicked(it.toString()) }
+        uri?.let { viewModel.onCreate(it.toString(), password.peek(), confirm.peek()) }
     }
     val keyfilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         guardPicker(false)
@@ -145,16 +160,12 @@ fun CreateScreen(viewModel: CreateViewModel, onBack: () -> Unit, onOpened: (Stri
     CreateContent(
         state = state,
         viewModel = viewModel,
+        password = password,
+        confirm = confirm,
         onBack = back,
-        onPickLocation = { guardPicker(true); location.launch("Coffer.hc") },
+        onCreate = { guardPicker(true); saveAs.launch(state.fileName) },
         onAddKeyfile = { guardPicker(true); keyfilePicker.launch(arrayOf("*/*")) },
     )
-}
-
-private fun TextFieldState.take(): CharArray {
-    val chars = CharArray(text.length) { text[it] }
-    clearText()
-    return chars
 }
 
 private fun TextFieldState.peek(): CharArray = CharArray(text.length) { text[it] }
@@ -164,13 +175,12 @@ private fun TextFieldState.peek(): CharArray = CharArray(text.length) { text[it]
 private fun CreateContent(
     state: CreateUiState,
     viewModel: CreateViewModel,
+    password: TextFieldState,
+    confirm: TextFieldState,
     onBack: () -> Unit,
-    onPickLocation: () -> Unit,
+    onCreate: () -> Unit,
     onAddKeyfile: () -> Unit,
 ) {
-    // Not rememberSaveable: passwords must never reach the saved-state Bundle.
-    val password = remember { TextFieldState() }
-    val confirm = remember { TextFieldState() }
     val pw = password.peek()
     val cf = confirm.peek()
     val blocker = viewModel.stepBlocker(state.step, pw, cf)
@@ -180,7 +190,7 @@ private fun CreateContent(
     cf.fill('\u0000')
     val enabled = !state.busy
     val stepNames = listOf(
-        stringResource(R.string.create_step_location),
+        stringResource(R.string.create_step_name),
         stringResource(R.string.create_step_size),
         stringResource(R.string.create_step_password),
         stringResource(R.string.create_step_review),
@@ -204,12 +214,12 @@ private fun CreateContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val big = Modifier.weight(1f).heightIn(min = 56.dp)
-                    if (state.step != CreateStep.Location) {
+                    if (state.step != CreateStep.Name) {
                         OutlinedButton(onClick = onBack, modifier = big) { Text(stringResource(R.string.action_back)) }
                     }
                     if (state.step == CreateStep.Review) {
                         Button(
-                            onClick = { viewModel.onCreate(password.take(), confirm.take()) },
+                            onClick = onCreate,
                             enabled = blocker == null,
                             modifier = big,
                             colors = ButtonDefaults.buttonColors(
@@ -251,16 +261,25 @@ private fun CreateContent(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     when (step) {
-                        CreateStep.Location -> {
-                            Section(stringResource(R.string.create_location))
-                            OutlinedButton(
-                                onClick = onPickLocation,
+                        CreateStep.Name -> {
+                            Section(stringResource(R.string.create_name))
+                            OutlinedTextField(
+                                value = state.name,
+                                onValueChange = viewModel::onNameChange,
+                                label = { Text(stringResource(R.string.create_name_label)) },
+                                supportingText = {
+                                    if (state.fileName.isNotEmpty()) Text(stringResource(R.string.create_name_file, state.fileName))
+                                },
+                                singleLine = true,
                                 enabled = enabled,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                            ) {
-                                Text(state.locationName.ifEmpty { stringResource(R.string.create_pick_location) })
-                            }
-                            (state.phase as? CreatePhase.Error)?.let { StatusBanner(BannerKind.Error, it.error.userMessage()) }
+                                shape = Pill,
+                                modifier = Modifier.fillMaxWidth().testTag("create_name"),
+                            )
+                            Text(
+                                stringResource(R.string.create_name_help),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         CreateStep.Size -> {
                             Section(stringResource(R.string.create_size))
@@ -285,11 +304,11 @@ private fun CreateContent(
                                     Modifier.height(OutlinedTextFieldDefaults.MinHeight),
                                 ) { viewModel.onSizeUnitGb(it == 1) }
                             }
-                            state.availableBytes?.let {
+                            state.phoneFreeBytes?.let {
                                 Text(
-                                    stringResource(R.string.browser_free, humanSize(it)),
+                                    stringResource(if (state.overPhoneSpace) R.string.create_over_phone_space else R.string.create_phone_free, humanSize(it)),
                                     style = MaterialTheme.typography.bodyMedium.merge(TabularNums),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (state.overPhoneSpace) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Section(stringResource(R.string.create_filesystem))
@@ -352,11 +371,12 @@ private fun CreateContent(
 
 @Composable
 private fun Review(state: CreateUiState, viewModel: CreateViewModel) {
+    (state.phase as? CreatePhase.Error)?.let { StatusBanner(BannerKind.Error, it.error.userMessage()) }
     Text(stringResource(R.string.create_review_hint), style = MaterialTheme.typography.bodyLarge)
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(CofferRadii.card)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val none = stringResource(R.string.create_none)
-            Summary(stringResource(R.string.create_location), state.locationName)
+            Summary(stringResource(R.string.create_name), state.fileName)
             Summary(stringResource(R.string.create_size), state.sizeBytes?.let(::humanSize).orEmpty())
             Summary(stringResource(R.string.create_filesystem), state.fs)
             Summary(stringResource(R.string.create_cipher), state.cipher)
@@ -397,10 +417,9 @@ private fun Summary(label: String, value: String) {
 
 @Composable
 private fun blockerText(b: Blocker, state: CreateUiState): String = when (b) {
-    Blocker.NO_LOCATION -> stringResource(R.string.create_need_location)
+    Blocker.NO_NAME -> stringResource(R.string.create_need_name)
     Blocker.SIZE_INVALID -> stringResource(R.string.create_need_size)
     Blocker.SIZE_TOO_SMALL -> stringResource(R.string.create_size_min, (state.minBytes shr 20).toInt(), state.fs)
-    Blocker.SIZE_TOO_LARGE -> stringResource(R.string.create_size_max, humanSize(state.availableBytes ?: 0))
     Blocker.NO_PASSWORD -> stringResource(R.string.create_need_password)
     Blocker.PASSWORD_MISMATCH -> stringResource(R.string.create_password_mismatch)
 }

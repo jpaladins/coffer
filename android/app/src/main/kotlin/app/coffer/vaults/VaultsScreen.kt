@@ -83,16 +83,18 @@ fun VaultsScreen(
     val updates: UpdateViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        viewModel.onPicker(false)
         uri?.let { viewModel.onDocumentPicked(it.toString()) }
     }
-    LaunchedEffect(Unit) { if (openPicker) picker.launch(arrayOf("*/*")) }
+    val pick = { viewModel.onPicker(true); picker.launch(arrayOf("*/*")) }
+    LaunchedEffect(Unit) { if (openPicker) pick() }
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
         onPauseOrDispose {}
     }
     VaultsContent(
         state = state,
-        onAdd = { picker.launch(arrayOf("*/*")) },
+        onAdd = pick,
         onCreate = onCreate,
         onOpen = { onOpen(it.id, viewModel.isOpen(it.id)) },
         onLock = viewModel::onLock,

@@ -118,6 +118,7 @@ interface BrowserActions {
     fun onOpenWith(entry: Entry)
     fun onImport()
     fun onCancelImport()
+    fun onCancelExport() {}
     fun onNewFolder(name: String)
     fun onRename(entry: Entry, name: String)
     fun onDelete(entry: Entry)
@@ -214,7 +215,7 @@ fun BrowserScreen(viewModel: BrowserViewModel, onExit: () -> Unit, onOpenFile: (
                 val view = Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, MimeTypes.mime(entry.name))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                runCatching { context.startActivity(Intent.createChooser(view, entry.name)) }
+                runCatching { context.startActivity(Intent.createChooser(view, entry.name)) }.onSuccess { viewModel.onShareStarted() }
             }
             override fun onImport() {
                 val needsAsk = Build.VERSION.SDK_INT >= 33 &&
@@ -228,6 +229,7 @@ fun BrowserScreen(viewModel: BrowserViewModel, onExit: () -> Unit, onOpenFile: (
                 }
             }
             override fun onCancelImport() = viewModel.onCancelImport()
+            override fun onCancelExport() = viewModel.onCancelExport()
             override fun onNewFolder(name: String) = viewModel.onNewFolder(name)
             override fun onRename(entry: Entry, name: String) = viewModel.onRename(entry, name)
             override fun onDelete(entry: Entry) = viewModel.onDelete(entry)
@@ -316,7 +318,7 @@ fun BrowserContent(state: BrowserUiState, snackbar: SnackbarHostState, actions: 
                         stringResource(R.string.export_running),
                         "${(it * 100).toInt()} %",
                         it,
-                        onStop = null,
+                        onStop = actions::onCancelExport,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
@@ -594,7 +596,7 @@ private fun Badges(state: BrowserUiState) {
     }
     if (state.writeDenied) {
         Text(
-            stringResource(R.string.browser_write_denied),
+            stringResource(if (state.remote) R.string.browser_remote else R.string.browser_write_denied),
             Modifier.padding(horizontal = 16.dp),
             style = MaterialTheme.typography.bodySmall,
         )

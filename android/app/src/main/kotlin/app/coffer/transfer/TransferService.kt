@@ -24,38 +24,41 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Keeps the process alive while [TransferManager] imports files, so leaving
- * the app does not kill a long copy halfway. The notification never shows
+ * Keeps the process alive while files are imported or exported or a container
+ * is created, so leaving the app does not cut a long operation halfway. The notification never shows
  * file or vault names (it can appear on the lock screen).
  */
 @AndroidEntryPoint
 class TransferService : Service() {
-    @Inject lateinit var transfers: TransferManager
+    @Inject lateinit var ongoing: OngoingWork
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var started = false
+    private var lastStart = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // startForeground must follow every startForegroundService call.
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        lastStart = startId
         if (!started) {
             started = true
             scope.launch {
-                var lastIndex = 0
+                var last = 0 to WorkKind.Import
                 var lastAt = 0L
-                transfers.progress.collect { p ->
+                ongoing.current.collect { p ->
                     if (p == null) {
                         ServiceCompat.stopForeground(this@TransferService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                        // Not if an operation started meanwhile asked for the service again.
+                        stopSelf(lastStart)
                         return@collect
                     }
                     // Byte progress changes many times a second; Android drops
                     // updates above ~5/s, so refresh on a new file or once a second.
                     val now = SystemClock.elapsedRealtime()
-                    if (p.index != lastIndex || now - lastAt >= 1000) {
-                        lastIndex = p.index
+                    if ((p.index to p.kind) != last || now - lastAt >= 1000) {
+                        last = p.index to p.kind
                         lastAt = now
                         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(p))
                     }
@@ -67,7 +70,7 @@ class TransferService : Service() {
 
     /** Android 15+: dataSync services get about 6 hours a day; stop cleanly. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        transfers.cancel()
+        ongoing.cancelAll()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -77,14 +80,14 @@ class TransferService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(p: TransferProgress?): Notification {
+    private fun notification(p: Work?): Notification {
         ensureChannel(this)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(p?.let { text(it) })
-            // One file: no total size to measure against, so a moving bar.
-            .setProgress(p?.total ?: 0, (p?.index ?: 1) - 1, p == null || p.total == 1)
+            // Unknown size (one imported file): a moving bar.
+            .setProgress(100, ((p?.let(::fraction) ?: 0f) * 100).toInt(), p?.let(::fraction) == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -94,9 +97,15 @@ class TransferService : Service() {
             .build()
     }
 
-    private fun text(p: TransferProgress): String {
-        val files = getString(R.string.transfer_notification, p.index, p.total)
-        return if (p.bytes > 0) "$files · ${Formatter.formatShortFileSize(this, p.bytes)}" else files
+    private fun fraction(p: Work): Float? = p.fraction ?: if (p.total > 1) (p.index - 1f) / p.total else null
+
+    private fun text(p: Work): String {
+        val what = when (p.kind) {
+            WorkKind.Import -> getString(R.string.transfer_notification, p.index, p.total)
+            WorkKind.Export -> getString(R.string.export_notification, p.index, p.total)
+            WorkKind.Create -> getString(R.string.create_notification)
+        }
+        return if (p.bytes > 0) "$what · ${Formatter.formatShortFileSize(this, p.bytes)}" else what
     }
 
     companion object {

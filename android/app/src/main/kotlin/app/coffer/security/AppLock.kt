@@ -57,8 +57,19 @@ internal fun hashPin(pin: CharArray, salt: ByteArray): ByteArray {
  * App lock screen state: locked at start and when the app comes back after
  * the auto-lock timeout. After 5 wrong PINs, each further wrong PIN locks
  * the screen for 30 s, doubling every time.
+ *
+ * [clock] is wall time (the lockout must survive a restart); [elapsed] never
+ * goes back and counts sleep: changing the phone's date neither skips the
+ * lock on return nor shortens a lockout while the app runs.
  */
-class AppLock(private val store: AppLockStore, private val clock: () -> Long) {
+class AppLock(
+    private val store: AppLockStore,
+    elapsed: (() -> Long)? = null,
+    private val clock: () -> Long,
+) {
+    private val elapsed: () -> Long = elapsed ?: clock
+    /** End of the running lockout on [elapsed]; 0 when none started in this process. */
+    private var lockoutEnd = 0L
     private val _isLocked = MutableStateFlow(false)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
     private val _ready = MutableStateFlow(false)
@@ -84,7 +95,7 @@ class AppLock(private val store: AppLockStore, private val clock: () -> Long) {
     }
 
     fun onBackground() {
-        backgroundAt = clock()
+        backgroundAt = elapsed()
         if (mode != AppLockMode.OFF) _covered.value = true
     }
 
@@ -92,7 +103,7 @@ class AppLock(private val store: AppLockStore, private val clock: () -> Long) {
         val since = backgroundAt ?: return
         backgroundAt = null
         mode = store.load().mode
-        if (mode != AppLockMode.OFF && clock() - since >= timeoutMs) _isLocked.value = true
+        if (mode != AppLockMode.OFF && elapsed() - since >= timeoutMs) _isLocked.value = true
         _covered.value = false
     }
 
@@ -103,8 +114,11 @@ class AppLock(private val store: AppLockStore, private val clock: () -> Long) {
             val rec = c.pin ?: return PinResult.Ok.also { _isLocked.value = false }
             val now = clock()
             if (now < c.lockedUntil) return PinResult.LockedOut(c.lockedUntil)
+            val left = lockoutEnd - elapsed()
+            if (left > 0) return PinResult.LockedOut(now + left)
             if (hashPin(pin, rec.salt).contentEquals(rec.hash)) {
                 store.save(c.copy(failures = 0, lockedUntil = 0))
+                lockoutEnd = 0
                 _isLocked.value = false
                 return PinResult.Ok
             }
@@ -113,7 +127,9 @@ class AppLock(private val store: AppLockStore, private val clock: () -> Long) {
                 store.save(c.copy(failures = failures))
                 return PinResult.Wrong(FREE_ATTEMPTS - failures)
             }
-            val until = now + (FIRST_LOCKOUT_MS shl minOf(failures - FREE_ATTEMPTS, 20))
+            val wait = FIRST_LOCKOUT_MS shl minOf(failures - FREE_ATTEMPTS, 20)
+            val until = now + wait
+            lockoutEnd = elapsed() + wait
             store.save(c.copy(failures = failures, lockedUntil = until))
             PinResult.LockedOut(until)
         } finally {

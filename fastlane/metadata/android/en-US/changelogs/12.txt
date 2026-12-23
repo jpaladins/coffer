@@ -1,0 +1,8 @@
+Coffer 0.1.7b
+• New guided creation: pick name, size and password; where to save is asked only at the end
+• Much faster files in FAT32 containers
+• Safer locking: time asleep counts, and keys are erased at once
+• Cloud containers open read-only, so no changes get lost
+• "Open with" no longer stops midway
+• Exports keep running in the background and leave no partial copies
+• Fixed "File not found" on containers just created

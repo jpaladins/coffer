@@ -1,0 +1,8 @@
+Coffer 0.1.7b
+• Nuova creazione guidata: scegli nome, dimensione e password; dove salvare lo chiede solo alla fine
+• File molto più veloci nei container FAT32
+• Blocco più sicuro: conta anche il tempo in standby e cancella subito le chiavi
+• Container nel cloud: sola lettura, per non perdere modifiche
+• "Apri con" non si interrompe più
+• Esportazioni protette in background, senza copie a metà
+• Corretto "File non trovato" sui container appena creati

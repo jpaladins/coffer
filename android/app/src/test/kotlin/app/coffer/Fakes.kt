@@ -95,6 +95,8 @@ class FakeDocuments : DocumentAccess {
     override fun displayName(uri: String) = uri.substringAfterLast('/')
     val sizes = mutableMapOf<String, Long>()
     override fun fileSize(uri: String): Long? = sizes[uri]
+    val deleted = mutableListOf<String>()
+    override fun delete(uri: String) { deleted += uri }
     val missing = mutableSetOf<String>()
     override fun status(uri: String) =
         if (uri in missing) app.coffer.platform.FileStatus.Missing else app.coffer.platform.FileStatus.Available

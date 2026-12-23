@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.platform
 
+import app.coffer.data.CofferException
+import android.system.OsConstants
+import android.system.ErrnoException
+import android.os.Environment
+import android.os.StatFs
+import android.os.ParcelFileDescriptor
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
@@ -15,6 +21,17 @@ import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 
 /** SAF document operations the UI layer needs (seam for tests). */
+/**
+ * Whether an open file, given the path its descriptor points to, is on the
+ * phone's shared storage or an SD/USB drive. Cloud apps hand out a private
+ * cached copy or a virtual file: bytes written there after the open may
+ * never be uploaded, and nothing would tell the user.
+ */
+internal fun isLocalPath(path: String): Boolean =
+    LOCAL_ROOTS.any { path.startsWith(it) } && !path.startsWith("/mnt/appfuse/")
+
+private val LOCAL_ROOTS = listOf("/storage/", "/sdcard/", "/data/media/", "/mnt/")
+
 enum class FileStatus { Available, Missing, Unknown }
 
 interface DocumentAccess {
@@ -25,23 +42,53 @@ interface DocumentAccess {
     fun availableBytes(uri: String): Long? = null
     /** Size of the document in bytes, if the provider reports it. */
     fun fileSize(uri: String): Long? = null
+    /** Deletes a document Coffer has just created. */
+    fun delete(uri: String) {}
+    /** Free bytes on the phone's own storage. */
+    fun phoneFreeBytes(): Long? = null
     /** Whether the document still exists; Unknown when the provider cannot say. */
     fun status(uri: String): FileStatus = FileStatus.Unknown
 }
 
 class ContentResolverAccess(private val resolver: ContentResolver) : FdOpener, DocumentAccess, ImportSource {
-    override fun openReadFd(uri: String): Int =
-        resolver.openFileDescriptor(Uri.parse(uri), "r")?.detachFd()
-            ?: throw FileNotFoundException(uri)
+    override fun openReadFd(uri: String): Int {
+        val pfd = resolver.openFileDescriptor(Uri.parse(uri), "r") ?: throw FileNotFoundException(uri)
+        try {
+            // A stream (pipe) cannot be read at random positions, as a container needs.
+            Os.lseek(pfd.fileDescriptor, 0, OsConstants.SEEK_CUR)
+        } catch (_: ErrnoException) {
+            pfd.close()
+            throw CofferException.RemoteStorage()
+        }
+        return pfd.detachFd()
+    }
 
     // "rw", never "w": some providers truncate on "w".
-    override fun openWriteFd(uri: String): Int =
-        resolver.openFileDescriptor(Uri.parse(uri), "rw")?.detachFd()
-            ?: throw FileNotFoundException(uri)
+    override fun openWriteFd(uri: String): Int {
+        val pfd = resolver.openFileDescriptor(Uri.parse(uri), "rw") ?: throw FileNotFoundException(uri)
+        if (!isLocal(uri, pfd)) {
+            pfd.close()
+            throw CofferException.RemoteStorage()
+        }
+        return pfd.detachFd()
+    }
+
+    private fun isLocal(uri: String, pfd: ParcelFileDescriptor): Boolean {
+        if (uri.startsWith("file:")) return true // instrumented tests
+        val path = runCatching { Os.readlink("/proc/self/fd/${pfd.fd}") }.getOrNull()
+        return path != null && isLocalPath(path)
+    }
 
     override fun deleteDocument(uri: String) {
         DocumentsContract.deleteDocument(resolver, Uri.parse(uri))
     }
+
+    override fun delete(uri: String) {
+        runCatching { deleteDocument(uri) }
+    }
+
+    override fun phoneFreeBytes(): Long? =
+        runCatching { StatFs(Environment.getDataDirectory().path).availableBytes }.getOrNull()
 
     override fun openInput(uri: String): InputStream =
         resolver.openInputStream(Uri.parse(uri)) ?: throw FileNotFoundException(uri)
@@ -83,15 +130,24 @@ class ContentResolverAccess(private val resolver: ContentResolver) : FdOpener, D
         resolver.query(uri.toUri(), arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
             if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
         }
+    }.getOrNull().let { if (it == 0L) realSize(uri) ?: it else it }
+
+    /**
+     * Size of the file itself. Providers may go on reporting the 0 bytes of
+     * the moment the document was created, long after Coffer has filled it.
+     */
+    private fun realSize(uri: String): Long? = runCatching {
+        resolver.openFileDescriptor(uri.toUri(), "r")?.use { Os.fstat(it.fileDescriptor).st_size }
     }.getOrNull()
 
     // A deleted document either has no row any more, throws, or (some
-    // providers) reports an empty file: no container is ever 0 bytes.
+    // providers) reports an empty file: no container is ever 0 bytes. The file
+    // itself has the last word, since the reported size may be out of date.
     override fun status(uri: String): FileStatus = try {
         resolver.query(uri.toUri(), arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
             when {
                 !c.moveToFirst() -> FileStatus.Missing
-                !c.isNull(0) && c.getLong(0) == 0L -> FileStatus.Missing
+                !c.isNull(0) && c.getLong(0) == 0L && (realSize(uri) ?: 0L) == 0L -> FileStatus.Missing
                 else -> FileStatus.Available
             }
         } ?: FileStatus.Missing

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.provider
 
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import app.coffer.security.LockGuard
+import app.coffer.security.IdleHold
+import android.os.SystemClock
 import app.coffer.BuildConfig
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -27,7 +33,8 @@ import java.io.FileNotFoundException
 /**
  * Lets other apps read a file inside an unlocked vault without any plaintext
  * copy on disk: every read is served from the vault through a proxy file
- * descriptor (spec §5.3). Once the vault is locked, reads fail with EIO.
+ * descriptor (spec §5.3). Once the vault is locked, reads fail with EIO;
+ * while the other app reads, auto-lock waits ([IdleHold]).
  *
  * URI: content://com.coffer.app.files/<session token>/<path segments...>. The
  * token is random per unlock, so a grant dies with the session; grants are
@@ -38,11 +45,14 @@ class VaultFileProvider : ContentProvider() {
     @InstallIn(SingletonComponent::class)
     interface Deps {
         fun sessions(): SessionManager
+        fun guard(): LockGuard
     }
 
-    private val sessions by lazy {
-        EntryPointAccessors.fromApplication(requireNotNull(context).applicationContext, Deps::class.java).sessions()
+    private val deps by lazy {
+        EntryPointAccessors.fromApplication(requireNotNull(context).applicationContext, Deps::class.java)
     }
+    private val sessions by lazy { deps.sessions() }
+    private val holds = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val handler by lazy { Handler(HandlerThread("coffer-proxy").apply { start() }.looper) }
 
     override fun onCreate() = true
@@ -75,20 +85,24 @@ class VaultFileProvider : ContentProvider() {
             throw FileNotFoundException(e.message)
         }
         val reader = ProxyReader(handle, path)
+        val hold = IdleHold(deps.guard(), holds, elapsed = SystemClock::elapsedRealtime)
         val sm = requireNotNull(context).getSystemService(StorageManager::class.java)
-        return sm.openProxyFileDescriptor(
+        val fd = sm.openProxyFileDescriptor(
             ParcelFileDescriptor.MODE_READ_ONLY,
             object : ProxyFileDescriptorCallback() {
                 override fun onGetSize() = size
                 override fun onRead(offset: Long, size: Int, data: ByteArray): Int = try {
+                    hold.touch()
                     reader.read(offset, size, data)
                 } catch (e: CofferException) {
                     throw ErrnoException("read", OsConstants.EIO)
                 }
-                override fun onRelease() = Unit
+                override fun onRelease() = hold.close()
             },
             handler,
         )
+        hold.touch()
+        return fd
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null

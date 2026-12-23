@@ -12,6 +12,9 @@ import javax.inject.Qualifier
 interface Exporter {
     fun openSink(uri: String): OutputStream
 
+    /** Removes a document (a copy that did not complete). */
+    fun delete(uri: String)
+
     /** Creates [name] in a folder picked with OpenDocumentTree; returns the new document URI. */
     fun createInTree(treeUri: String, name: String, mime: String): String
 }
@@ -19,6 +22,10 @@ interface Exporter {
 class ContentResolverExporter(private val resolver: ContentResolver) : Exporter {
     override fun openSink(uri: String): OutputStream =
         resolver.openOutputStream(uri.toUri(), "wt") ?: throw FileNotFoundException(uri)
+
+    override fun delete(uri: String) {
+        DocumentsContract.deleteDocument(resolver, uri.toUri())
+    }
 
     override fun createInTree(treeUri: String, name: String, mime: String): String {
         val tree = treeUri.toUri()

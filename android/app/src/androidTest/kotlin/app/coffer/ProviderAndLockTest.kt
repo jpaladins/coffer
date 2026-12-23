@@ -73,6 +73,18 @@ class ProviderAndLockTest {
         assertEquals("cd8bc8bd6b3353b405f3f3139e9142435bfda71825e2db1fbf320c5aba07c145", sha256(u))
     }
 
+    /** "Open with": auto-lock waits while another app has the file, and only then. */
+    @Test
+    fun open_file_holds_auto_lock_until_closed() {
+        val guard = deps.guard()
+        val before = guard.held.value
+        val pfd = ctx.contentResolver.openFileDescriptor(VaultFileProvider.uriFor(session.token, "/big.bin"), "r")!!
+        assertEquals(before + 1, guard.held.value)
+        pfd.close()
+        repeat(50) { if (guard.held.value != before) Thread.sleep(100) } // released on the proxy's thread
+        assertEquals(before, guard.held.value)
+    }
+
     /** Review P3 #1: locking while a reader is active must fail reads, not crash. */
     @Test
     fun lock_during_reads_fails_cleanly() {

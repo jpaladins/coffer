@@ -36,6 +36,28 @@ class AutoLockTest {
         assertEquals(0, locks)
     }
 
+    /** The timer stops while the phone sleeps: 8 hours later it must lock on return. */
+    @Test
+    fun time_asleep_counts_on_return() = runTest {
+        var locks = 0
+        var clock = 0L
+        val a = AutoLock(backgroundScope, timeoutMs = { 30_000 }, elapsed = { clock }) { locks++ }
+        a.onBackground()
+        advanceTimeBy(5_000)
+        runCurrent()
+        clock = 8 * 3_600_000L
+        a.onForeground()
+        runCurrent()
+        assertEquals(1, locks)
+        // A short absence with the same clock still keeps the containers open.
+        a.onBackground()
+        runCurrent()
+        clock += 10_000
+        a.onForeground()
+        runCurrent()
+        assertEquals(1, locks)
+    }
+
     @Test
     fun immediate_option_closes_on_stop() = runTest {
         var locks = 0

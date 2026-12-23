@@ -55,6 +55,27 @@ class AppLockTest {
         assertTrue(lock.isLocked.value)
     }
 
+    /** Changing the phone's date must not skip the lock or the wait. */
+    @Test
+    fun date_changes_do_not_help() = runTest {
+        var up = 0L
+        now = 1_800_000_000_000L
+        val l = AppLock(store, elapsed = { up }) { now }
+        l.setPin("123456".toCharArray(), AppLockMode.PIN)
+        l.onAppStart()
+        l.submitPin("123456".toCharArray())
+        l.onBackground()
+        up += 3_600_000
+        now -= 86_400_000 // date set back while away
+        l.onForeground(timeoutMs = 30_000)
+        assertTrue(l.isLocked.value)
+        repeat(5) { l.submitPin("000000".toCharArray()) }
+        now += 86_400_000 // date set forward to skip the wait
+        assertTrue(l.submitPin("123456".toCharArray()) is PinResult.LockedOut)
+        up += 30_001
+        assertEquals(PinResult.Ok, l.submitPin("123456".toCharArray()))
+    }
+
     @Test
     fun pin_backoff_after_five_failures() = runTest {
         withPin()

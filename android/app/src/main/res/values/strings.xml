@@ -90,8 +90,6 @@
     <string name="vaults_add_existing">Add existing container</string>
     <string name="vaults_create_new">Create new container</string>
     <string name="create_title">New container</string>
-    <string name="create_location">Location</string>
-    <string name="create_pick_location">Choose where to save it</string>
     <string name="create_size">Size</string>
     <string name="create_encryption">Encryption</string>
     <string name="create_cipher">Cipher</string>
@@ -111,7 +109,6 @@
     <string name="create_entropy_bytes">%1$d bytes collected</string>
     <string name="create_working">Creating the container… %1$d%%</string>
     <string name="create_button">Create</string>
-    <string name="create_need_location">Choose where to save the container.</string>
     <string name="create_need_size">Enter the size.</string>
     <string name="create_size_min">The minimum for %2$s is %1$d MB.</string>
     <string name="create_need_password">Enter a password or add a keyfile.</string>
@@ -214,12 +211,11 @@
     <string name="unlock_advanced">Advanced options</string>
     <string name="unlock_advanced_summary">PIM, keyfiles, key derivation, read-only</string>
     <string name="unlock_remove_keyfile">Remove %1$s</string>
-    <string name="create_step_location">Location</string>
     <string name="create_step_size">Size</string>
     <string name="create_step_password">Password</string>
     <string name="create_step_review">Review</string>
     <string name="create_eta">About %1$s left</string>
-    <string name="create_review_hint">Check the settings, then create the container.</string>
+    <string name="create_review_hint">Check the settings. When you tap Create, Android asks where to save the file.</string>
     <string name="create_remove_keyfile">Remove %1$s</string>
     <string name="create_strength_label">Password strength: %1$s</string>
     <string name="create_none">None</string>
@@ -273,12 +269,12 @@
     <string name="beta_accept_wait">I accept and continue (%1$d)</string>
     <string name="selftest_title">Security check</string>
     <string name="selftest_summary">Test encryption and protections on this phone</string>
-    <string name="selftest_intro">Coffer runs every cipher and key derivation against official test values, creates and reopens throw-away containers, and checks the protections of the app and the phone. Your containers are not touched and nothing leaves the phone.</string>
+    <string name="selftest_intro">Coffer runs every cipher and key derivation on this phone and compares the results with reference values: those published in the standards where available, otherwise those of a build verified with VeraCrypt on a computer. It also creates and reopens throw-away containers, and checks the protections of the app and the phone. Your containers are not touched and nothing leaves the phone.</string>
     <string name="selftest_run">Start check</string>
     <string name="selftest_run_again">Run again</string>
     <string name="selftest_copy">Copy report</string>
     <string name="selftest_copied">Report copied</string>
-    <string name="selftest_group_crypto">Encryption (official test values)</string>
+    <string name="selftest_group_crypto">Encryption (reference values)</string>
     <string name="selftest_group_volume">Containers</string>
     <string name="selftest_group_device">App and phone</string>
     <string name="selftest_status_pass">Passed</string>
@@ -308,4 +304,17 @@
     <string name="selftest_hint_keystore">This phone keeps keys in software only: fingerprint unlock is less protected.</string>
     <string name="selftest_hint_release">This is a test build, not the one from the store.</string>
     <string name="selftest_hint_fail">Unexpected result: copy the report and open an issue on GitHub.</string>
+    <string name="error_remote_storage">This file is in a cloud drive, not on the phone. Copy it to the phone first, then use the copy.</string>
+    <string name="error_busy">Another operation is still running. Wait for it to finish.</string>
+    <string name="browser_remote">This container is in a cloud drive: Coffer opens it read-only, because changes might not be saved there. To edit it, copy it to the phone.</string>
+    <string name="export_notification">Exporting files (%1$d of %2$d)</string>
+    <string name="create_notification">Creating the container</string>
+    <string name="create_name">Name</string>
+    <string name="create_name_label">Container name</string>
+    <string name="create_name_file">File: %1$s</string>
+    <string name="create_name_help">You choose where to save it at the end: nothing is written until you tap Create.</string>
+    <string name="create_step_name">Name</string>
+    <string name="create_need_name">Enter a name for the container.</string>
+    <string name="create_phone_free">%1$s free on the phone</string>
+    <string name="create_over_phone_space">Only %1$s free on the phone: save it to an SD card or choose a smaller size.</string>
 </resources>
