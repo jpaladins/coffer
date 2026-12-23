@@ -164,6 +164,14 @@ impl<'a, T: ReadWriteSeek> File<'a, T> {
 
 impl<'a, T: ReadWriteSeek> Drop for File<'a, T> {
     fn drop(&mut self) {
+        // COFFER PATCH: remember where this file stopped (see `chain_hint`). Not for
+        // directories, nor the FAT32 root (a file without an entry): every lookup reads them.
+        if let (Some(first), Some(current)) = (self.first_cluster, self.current_cluster) {
+            if self.offset > 0 && self.entry.is_some() && !self.is_dir() {
+                let index = self.fs.clusters_from_bytes(self.offset as u64) - 1;
+                self.fs.chain_hint.set(Some((first, index, current)));
+            }
+        }
         if let Err(err) = self.flush() {
             error!("flush failed {}", err);
         }
@@ -342,9 +350,14 @@ impl<'a, T: ReadWriteSeek> Seek for File<'a, T> {
         } else {
             match self.first_cluster {
                 Some(n) => {
-                    let mut cluster = n;
-                    let mut iter = self.fs.cluster_iter(n);
-                    for i in 0..cluster_count {
+                    // COFFER PATCH: start from the hint when it is not past the target.
+                    let (from, start) = match self.fs.chain_hint.get() {
+                        Some((first, index, at)) if first == n && index as isize <= cluster_count => (index as isize, at),
+                        _ => (0, n),
+                    };
+                    let mut cluster = start;
+                    let mut iter = self.fs.cluster_iter(start);
+                    for i in from..cluster_count {
                         cluster = match iter.next() {
                             Some(r) => r?,
                             None => {

@@ -7,7 +7,9 @@
 //! Streebog and Argon2id use values from the release build verified against
 //! VeraCrypt (the corpus tests): on a phone they must match bit for bit.
 
-use crate::{derive_header_key, pbkdf2_raw, CancelToken, CipherSuite, Prf, XtsCascade, DATA_UNIT, SALT_LEN};
+use crate::{
+    derive_header_key, pbkdf2_raw, CancelToken, CipherSuite, Prf, XtsCascade, DATA_UNIT, SALT_LEN,
+};
 use cipher::{Block, BlockCipherEncrypt, KeyInit};
 use digest::Digest;
 
@@ -19,7 +21,10 @@ pub struct Check {
 
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len() / 2)
-        .filter_map(|i| s.get(2 * i..2 * i + 2).and_then(|b| u8::from_str_radix(b, 16).ok()))
+        .filter_map(|i| {
+            s.get(2 * i..2 * i + 2)
+                .and_then(|b| u8::from_str_radix(b, 16).ok())
+        })
         .collect()
 }
 
@@ -28,7 +33,9 @@ pub(crate) fn hex(b: &[u8]) -> String {
 }
 
 fn block<C: BlockCipherEncrypt + KeyInit>(key: &str, plain: &str) -> String {
-    let Ok(c) = C::new_from_slice(&unhex(key)) else { return String::new() };
+    let Ok(c) = C::new_from_slice(&unhex(key)) else {
+        return String::new();
+    };
     let mut b = Block::<C>::default();
     b.copy_from_slice(&unhex(plain));
     c.encrypt_block(&mut b);
@@ -47,7 +54,9 @@ fn xts_plain() -> Vec<u8> {
 /// SHA-256 of the unit encrypted with `suite`, key bytes 0, 1, 2, …, data unit 5.
 pub(crate) fn xts_fingerprint(suite: CipherSuite) -> String {
     let key: Vec<u8> = (0..suite.key_len()).map(|i| i as u8).collect();
-    let Ok(x) = XtsCascade::new(suite, &key) else { return String::new() };
+    let Ok(x) = XtsCascade::new(suite, &key) else {
+        return String::new();
+    };
     let mut data = xts_plain();
     x.encrypt_units(&mut data, 5);
     let enc = digest::<sha2::Sha256>(&data);
@@ -86,7 +95,8 @@ pub(crate) const GOLDEN_SERPENT: &str = "49672ba898d98df95019180445491089";
 pub(crate) const GOLDEN_STREEBOG: &str = "28156e28317da7c98f4fe2bed6b542d0dab85bb224445fcedaf75d46e26d7eb8d5997f3e0915dd6b7f0aab08d9c8beb0d8c64bae2ab8b3c8c6bc53b3bf0db728";
 pub(crate) const GOLDEN_PBKDF2_WHIRLPOOL: &str = "09526e0537be528fadb974edf19801f67962aa94e6e21d0f566f24b438fed18c1e2f25fa5604e6733d441a422cd311da4f0c87e513624b28a3a58925a076e1400e4cb9f1e34bd36a47bce0f04565e3b078d27772034e71b3d2049a5044f0ccc318054fd1d175257ff07f748a9a9fe319e74322d216a8f90e0ca61918523786e9744ae0a752c3c6f443080304267fe8e84e6120449b148b9d9f11e2fcc76f96997578101f426b9a3d7ce25d8dd36a1373ff9134b8ff41dbb9903d30f2097abefc";
 pub(crate) const GOLDEN_PBKDF2_STREEBOG: &str = "7c4b2fa5c3c2a78c0560626dd70ab0fdd6d55eef05c31a85fdcf09dbf7a2804ac6064b613091c3179ca40d3497b8f650aa17a201495306450b5b9d32ad0974df64a8abaf5b126a165c4b00629b04857342da63e3c5196c80f03f0966e86569ff78153eb502d1afb39f27c3850d54ffefb5b621be1b5dc349c80f266aa83953462bfe03b3d947d7994edf0e6e9ddb5434a2c9f663b02630eb8fb8e3a6a45cf13ad8be8bdc0462df9e2701c1c9a45b72e53650ffd424424cdcc5d471538749ee26";
-pub(crate) const GOLDEN_ARGON2: &str = "6d08c35ebf77bf71a4b272c8d8c1726562d816b2310f9126d36421788e421f7d";
+pub(crate) const GOLDEN_ARGON2: &str =
+    "6d08c35ebf77bf71a4b272c8d8c1726562d816b2310f9126d36421788e421f7d";
 /// One per entry of [`CipherSuite::ALL`], in the same order.
 pub(crate) const GOLDEN_XTS: [&str; 15] = [
     "9d528a9c19737a5bd2b135c40dadffd76e43ba52db80f5cb4cb58b184e5fbfb4",
@@ -110,31 +120,87 @@ pub(crate) const GOLDEN_XTS: [&str; 15] = [
 pub fn run() -> Vec<Check> {
     let mut out = Vec::new();
     let mut add = |name: &str, actual: String, expected: &str| {
-        out.push(Check { name: name.to_owned(), ok: !expected.is_empty() && actual == expected });
+        out.push(Check {
+            name: name.to_owned(),
+            ok: !expected.is_empty() && actual == expected,
+        });
     };
     // FIPS-197 C.3.
-    add("AES-256", block::<aes::Aes256>("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "00112233445566778899aabbccddeeff"), "8ea2b7ca516745bfeafc49904b496089");
+    add(
+        "AES-256",
+        block::<aes::Aes256>(
+            "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "00112233445566778899aabbccddeeff",
+        ),
+        "8ea2b7ca516745bfeafc49904b496089",
+    );
     // RFC 3713 appendix A.
-    add("Camellia-256", block::<camellia::Camellia256>("0123456789abcdeffedcba987654321000112233445566778899aabbccddeeff", "0123456789abcdeffedcba9876543210"), "9acc237dff16d76c20ef7c919e3a7509");
+    add(
+        "Camellia-256",
+        block::<camellia::Camellia256>(
+            "0123456789abcdeffedcba987654321000112233445566778899aabbccddeeff",
+            "0123456789abcdeffedcba9876543210",
+        ),
+        "9acc237dff16d76c20ef7c919e3a7509",
+    );
     // GOST R 34.12-2015 appendix A.1.
-    add("Kuznyechik", block::<kuznyechik::Kuznyechik>("8899aabbccddeeff0011223344556677fedcba98765432100123456789abcdef", "1122334455667700ffeeddccbbaa9988"), "7f679d90bebc24305a468d42b9d4edcd");
+    add(
+        "Kuznyechik",
+        block::<kuznyechik::Kuznyechik>(
+            "8899aabbccddeeff0011223344556677fedcba98765432100123456789abcdef",
+            "1122334455667700ffeeddccbbaa9988",
+        ),
+        "7f679d90bebc24305a468d42b9d4edcd",
+    );
     // Twofish paper, 256-bit key, all-zero key and block.
-    add("Twofish-256", block::<twofish::Twofish>(&"00".repeat(32), &"00".repeat(16)), "57ff739d4dc92c1bd7fc01700cc8216f");
-    add("Serpent-256", block::<serpent::Serpent>(&"00".repeat(32), &"00".repeat(16)), GOLDEN_SERPENT);
+    add(
+        "Twofish-256",
+        block::<twofish::Twofish>(&"00".repeat(32), &"00".repeat(16)),
+        "57ff739d4dc92c1bd7fc01700cc8216f",
+    );
+    add(
+        "Serpent-256",
+        block::<serpent::Serpent>(&"00".repeat(32), &"00".repeat(16)),
+        GOLDEN_SERPENT,
+    );
     // FIPS 180 / ISO 10118-3 / RFC 7693 "abc" digests.
-    add("SHA-256", digest::<sha2::Sha256>(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    add(
+        "SHA-256",
+        digest::<sha2::Sha256>(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
     add("SHA-512", digest::<sha2::Sha512>(b"abc"), "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
     add("Whirlpool", digest::<whirlpool::Whirlpool>(b"abc"), "4e2448a4c6f486bb16b6562c73b4020bf3043e3a731bce721ae1b303d97e6d4c7181eebdb6c57e277d0e34957114cbd6c797fc9d95d8b582d225292076d4eef5");
-    add("BLAKE2s-256", digest::<blake2::Blake2s256>(b"abc"), "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982");
-    add("Streebog-512", digest::<streebog::Streebog512>(b"abc"), GOLDEN_STREEBOG);
+    add(
+        "BLAKE2s-256",
+        digest::<blake2::Blake2s256>(b"abc"),
+        "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982",
+    );
+    add(
+        "Streebog-512",
+        digest::<streebog::Streebog512>(b"abc"),
+        GOLDEN_STREEBOG,
+    );
     add("PBKDF2-SHA-512", pbkdf2_hex(Prf::Sha512), PY_SHA512);
     add("PBKDF2-SHA-256", pbkdf2_hex(Prf::Sha256), PY_SHA256);
     add("PBKDF2-BLAKE2s", pbkdf2_hex(Prf::Blake2s256), PY_BLAKE2S);
-    add("PBKDF2-Whirlpool", pbkdf2_hex(Prf::Whirlpool), GOLDEN_PBKDF2_WHIRLPOOL);
-    add("PBKDF2-Streebog", pbkdf2_hex(Prf::Streebog), GOLDEN_PBKDF2_STREEBOG);
+    add(
+        "PBKDF2-Whirlpool",
+        pbkdf2_hex(Prf::Whirlpool),
+        GOLDEN_PBKDF2_WHIRLPOOL,
+    );
+    add(
+        "PBKDF2-Streebog",
+        pbkdf2_hex(Prf::Streebog),
+        GOLDEN_PBKDF2_STREEBOG,
+    );
     add("Argon2id", argon2_hex(), GOLDEN_ARGON2);
     for (suite, expected) in CipherSuite::ALL.iter().zip(GOLDEN_XTS) {
-        add(&format!("XTS {}", suite.name()), xts_fingerprint(*suite), expected);
+        add(
+            &format!("XTS {}", suite.name()),
+            xts_fingerprint(*suite),
+            expected,
+        );
     }
     out
 }
@@ -146,7 +212,10 @@ mod tests {
     /// Prints the values to freeze; run once on the verified build.
     #[test]
     fn print_golden_values() {
-        println!("SERPENT {}", block::<serpent::Serpent>(&"00".repeat(32), &"00".repeat(16)));
+        println!(
+            "SERPENT {}",
+            block::<serpent::Serpent>(&"00".repeat(32), &"00".repeat(16))
+        );
         println!("STREEBOG {}", digest::<streebog::Streebog512>(b"abc"));
         println!("PBKDF2_WHIRLPOOL {}", pbkdf2_hex(Prf::Whirlpool));
         println!("PBKDF2_STREEBOG {}", pbkdf2_hex(Prf::Streebog));
@@ -158,7 +227,11 @@ mod tests {
 
     #[test]
     fn every_check_passes() {
-        let failed: Vec<String> = run().into_iter().filter(|c| !c.ok).map(|c| c.name).collect();
+        let failed: Vec<String> = run()
+            .into_iter()
+            .filter(|c| !c.ok)
+            .map(|c| c.name)
+            .collect();
         assert!(failed.is_empty(), "failed: {failed:?}");
     }
 }

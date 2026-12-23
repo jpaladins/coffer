@@ -30,8 +30,21 @@ pub struct FatFs {
     /// directory state: two writers (or a reader during a write) would work
     /// from stale copies and cross-link clusters. Writes are exclusive.
     ops: RwLock<()>,
+    /// Where the last file read or write stopped in its cluster chain.
+    /// Cleared by every operation that may cut or free a chain.
+    chain_hint: Mutex<Option<fatfs::ChainHint>>,
     /// The FAT "clean shutdown" bit was clear when the volume was opened.
     was_dirty: bool,
+}
+
+/// What a mount is for (see [`VolumeIo::deferred_flush`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    Read,
+    /// Metadata changes: durable when the call returns.
+    Write,
+    /// File data: durable after `sync()`.
+    WriteData,
 }
 
 /// 8192 sectors = 4 MiB of decrypted metadata and small-cluster cache.
@@ -73,7 +86,7 @@ impl FatFs {
 
     fn open_with(dev: Arc<dyn BlockDevice>, writable: bool) -> Result<Self, CofferError> {
         let cache = Arc::new(Mutex::new(SectorCache::new(CACHE_SECTORS)));
-        let fs = Self::mount(&dev, META_BUDGET, &cache, false)?;
+        let fs = Self::mount(&dev, META_BUDGET, &cache, Access::Read)?;
         let was_dirty = fs.read_status_flags().map(|f| f.dirty()).unwrap_or(false);
         let kind = match fs.fat_type() {
             fatfs::FatType::Fat12 => FsKind::Fat12,
@@ -86,6 +99,7 @@ impl FatFs {
             cache,
             writable,
             ops: RwLock::new(()),
+            chain_hint: Mutex::new(None),
             was_dirty,
         })
     }
@@ -94,16 +108,17 @@ impl FatFs {
         dev: &Arc<dyn BlockDevice>,
         budget: u64,
         cache: &Arc<Mutex<SectorCache>>,
-        writable: bool,
+        access: Access,
     ) -> Result<Fs, CofferError> {
+        let io = VolumeIo::new(dev.clone(), budget, cache.clone(), access != Access::Read);
+        let io = match access {
+            Access::WriteData => io.deferred_flush(),
+            _ => io,
+        };
         let options = fatfs::FsOptions::new()
             .time_provider(&crate::clock::CLOCK)
             .update_accessed_date(false);
-        fatfs::FileSystem::new(
-            VolumeIo::new(dev.clone(), budget, cache.clone(), writable),
-            options,
-        )
-        .map_err(corrupted)
+        fatfs::FileSystem::new(io, options).map_err(corrupted)
     }
 
     fn shared(&self) -> RwLockReadGuard<'_, ()> {
@@ -111,16 +126,30 @@ impl FatFs {
     }
 
     fn exclusive(&self) -> RwLockWriteGuard<'_, ()> {
-        self.ops.write().unwrap_or_else(|p| p.into_inner())
+        let g = self.ops.write().unwrap_or_else(|p| p.into_inner());
+        self.set_hint(None);
+        g
+    }
+
+    fn hint(&self) -> Option<fatfs::ChainHint> {
+        *self.chain_hint.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn set_hint(&self, h: Option<fatfs::ChainHint>) {
+        *self.chain_hint.lock().unwrap_or_else(|p| p.into_inner()) = h;
     }
 
     fn lock(&self) -> Result<Fs, CofferError> {
-        Self::mount(&self.dev, META_BUDGET, &self.cache, false)
+        Self::mount(&self.dev, META_BUDGET, &self.cache, Access::Read)
     }
 
     /// A writable mount for one operation; the caller unmounts it so the
     /// FSInfo sector and dirty flag are written before returning.
     fn rw(&self) -> Result<Fs, CofferError> {
+        self.rw_as(Access::Write)
+    }
+
+    fn rw_as(&self, access: Access) -> Result<Fs, CofferError> {
         if !self.writable {
             return Err(CofferError::ReadOnly);
         }
@@ -129,7 +158,7 @@ impl FatFs {
             &self.dev,
             self.dev.len().saturating_mul(4),
             &self.cache,
-            true,
+            access,
         )
     }
 }
@@ -248,8 +277,9 @@ impl Filesystem for FatFs {
             &self.dev,
             META_BUDGET.saturating_add(buf.len() as u64),
             &self.cache,
-            false,
+            Access::Read,
         )?;
+        fs.set_chain_hint(self.hint());
         let e = match resolve(&fs, path)? {
             Node::Root => return Err(CofferError::IsADirectory(path.to_string())),
             Node::Entry(e) if e.is_dir() => {
@@ -275,6 +305,8 @@ impl Filesystem for FatFs {
                 n => done += n,
             }
         }
+        drop(f);
+        self.set_hint(fs.chain_hint());
         Ok(done)
     }
 
@@ -323,8 +355,13 @@ impl Filesystem for FatFs {
     }
 
     fn write(&self, path: &str, offset: u64, data: &[u8]) -> Result<(), CofferError> {
-        let _ops = self.exclusive();
-        let fs = self.rw()?;
+        // Only extends the chain: the previous position stays valid. Read it
+        // under the lock, or a concurrent remove could free that chain.
+        let _ops = self.ops.write().unwrap_or_else(|p| p.into_inner());
+        let hint = self.hint();
+        self.set_hint(None); // stays cleared if the write fails
+        let fs = self.rw_as(Access::WriteData)?;
+        fs.set_chain_hint(hint);
         {
             let e = file_at(&fs, path)?;
             let len = e.len();
@@ -338,7 +375,10 @@ impl Filesystem for FatFs {
             f.write_all(data).map_err(map_io)?;
             f.flush().map_err(map_io)?;
         }
-        fs.unmount().map_err(map_io)
+        let hint = fs.chain_hint();
+        fs.unmount().map_err(map_io)?;
+        self.set_hint(hint);
+        Ok(())
     }
 
     fn set_len(&self, path: &str, new_len: u64) -> Result<(), CofferError> {
@@ -439,7 +479,7 @@ impl Filesystem for FatFs {
     fn stats(&self) -> Result<FsStats, CofferError> {
         let _ops = self.shared();
         // Counting free clusters reads the whole FAT.
-        let fs = Self::mount(&self.dev, self.dev.len(), &self.cache, false)?;
+        let fs = Self::mount(&self.dev, self.dev.len(), &self.cache, Access::Read)?;
         let s = fs.stats().map_err(corrupted)?;
         let cs = u64::from(s.cluster_size());
         Ok(FsStats {

@@ -204,7 +204,8 @@ impl From<coffer_vfs::DirEntry> for FfiEntry {
 #[derive(uniffi::Object)]
 pub struct FfiVault {
     info: Mutex<FfiVolumeInfo>,
-    vol: Arc<coffer_volume::OpenedVolume>,
+    /// Holds the XTS keys and the container file; emptied by [`Self::lock`].
+    vol: Mutex<Option<Arc<coffer_volume::OpenedVolume>>>,
     fs: Mutex<Option<Arc<dyn Filesystem>>>,
 }
 
@@ -231,7 +232,13 @@ impl FfiVault {
         if slot.is_none() {
             return Err(FfiError::Closed);
         }
-        let ro: Arc<dyn Filesystem> = Arc::from(coffer_fs::mount(self.vol.clone())?);
+        let vol = self
+            .vol
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+            .ok_or(FfiError::Closed)?;
+        let ro: Arc<dyn Filesystem> = Arc::from(coffer_fs::mount(vol)?);
         *slot = Some(ro);
         self.info.lock().unwrap_or_else(|p| p.into_inner()).writable = false;
         Ok(())
@@ -309,13 +316,16 @@ impl FfiVault {
     }
 
     /// Locks the vault: drops the filesystem and the volume (keys are zeroized
-    /// on drop). Named `lock` because Kotlin reserves `close` (AutoCloseable).
+    /// on drop) right away, without waiting for this object to be freed; an
+    /// operation still running on another thread keeps them until it returns.
+    /// Named `lock` because Kotlin reserves `close` (AutoCloseable).
     /// Idempotent.
     pub fn lock(&self) {
         if let Some(fs) = self.fs.lock().unwrap_or_else(|p| p.into_inner()).take() {
             // Best effort: a clean unmount clears VolumeDirty.
             let _ = fs.sync();
         }
+        drop(self.vol.lock().unwrap_or_else(|p| p.into_inner()).take());
     }
 }
 
@@ -406,7 +416,7 @@ fn vault_from(
         coffer_fs::mount(vol.clone())?
     });
     Ok(Arc::new(FfiVault {
-        vol,
+        vol: Mutex::new(Some(vol)),
         info: Mutex::new(FfiVolumeInfo {
             cipher: info_base.0,
             prf: info_base.1,
@@ -503,9 +513,15 @@ pub struct FfiCheck {
 pub fn self_test() -> Vec<FfiCheck> {
     let mut out: Vec<FfiCheck> = coffer_crypto::selftest::run()
         .into_iter()
-        .map(|c| FfiCheck { name: c.name, ok: c.ok })
+        .map(|c| FfiCheck {
+            name: c.name,
+            ok: c.ok,
+        })
         .collect();
-    out.push(FfiCheck { name: "System RNG".to_string(), ok: rng_looks_sane() });
+    out.push(FfiCheck {
+        name: "System RNG".to_string(),
+        ok: rng_looks_sane(),
+    });
     out
 }
 

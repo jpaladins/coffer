@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `Read + Write + Seek` view of a `BlockDevice` for fatfs. Read-only in P2.
 use coffer_volume::BlockDevice;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex};
 
@@ -45,10 +45,36 @@ impl SectorCache {
         } else {
             self.map.retain(|s, _| *s < first || *s > last);
         }
-        // Invalidated sectors stay in `order`; compact it so it stays bounded.
+    }
+
+    /// A successful write: small ones (FAT and directory entries) update the
+    /// cached copies in place, since fatfs reads them back at once; large
+    /// ones drop them.
+    fn written(&mut self, off: u64, data: &[u8]) {
+        if data.len() > SMALL_READ {
+            return self.invalidate(off, data.len() as u64);
+        }
+        let mut done = 0usize;
+        while done < data.len() {
+            let pos = off + done as u64;
+            let skip = (pos % SECTOR) as usize;
+            let take = (data.len() - done).min(SECTOR as usize - skip);
+            if let Some(s) = self.map.get_mut(&(pos / SECTOR)) {
+                s[skip..skip + take].copy_from_slice(&data[done..done + take]);
+            }
+            done += take;
+        }
+    }
+
+    /// Keeps `order` bounded. Invalidated sectors stay queued, and a sector
+    /// cached again is queued twice: drop both kinds, or the queue never
+    /// shrinks and every insertion pays for a full scan.
+    fn compact(&mut self) {
         if self.order.len() > self.cap * 2 {
             let map = &self.map;
-            self.order.retain(|s| map.contains_key(s));
+            let mut seen = HashSet::with_capacity(map.len());
+            self.order
+                .retain(|s| map.contains_key(s) && seen.insert(*s));
         }
     }
 
@@ -69,6 +95,7 @@ impl SectorCache {
             }
             self.map.insert(sector, b);
             self.order.push_back(sector);
+            self.compact();
         }
         self.map
             .get(&sector)
@@ -86,6 +113,8 @@ pub struct VolumeIo {
     budget: u64,
     cache: Arc<Mutex<SectorCache>>,
     writable: bool,
+    /// Whether `flush` reaches the storage (fsync) or is left to `sync()`.
+    durable: bool,
 }
 
 impl VolumeIo {
@@ -101,7 +130,15 @@ impl VolumeIo {
             budget,
             cache,
             writable,
+            durable: true,
         }
+    }
+
+    /// For file data: fatfs flushes several times per call, and an fsync
+    /// each time dominates a long import. The caller syncs once at the end.
+    pub fn deferred_flush(mut self) -> Self {
+        self.durable = false;
+        self
     }
 }
 
@@ -146,17 +183,21 @@ impl Write for VolumeIo {
         if !self.writable {
             return Err(io::Error::other(coffer_vfs::CofferError::ReadOnly));
         }
-        self.dev.write_at(self.pos, buf).map_err(io::Error::other)?;
-        self.cache
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .invalidate(self.pos, buf.len() as u64);
+        let r = self.dev.write_at(self.pos, buf);
+        let mut cache = self.cache.lock().unwrap_or_else(|p| p.into_inner());
+        if let Err(e) = r {
+            // Part of it may have reached the device.
+            cache.invalidate(self.pos, buf.len() as u64);
+            return Err(io::Error::other(e));
+        }
+        cache.written(self.pos, buf);
+        drop(cache);
         self.pos += buf.len() as u64;
         Ok(buf.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        if self.writable {
+        if self.writable && self.durable {
             self.dev.flush().map_err(io::Error::other)?;
         }
         Ok(())
@@ -180,5 +221,58 @@ impl Seek for VolumeIo {
                 "seek out of range",
             )),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use coffer_volume::MemDevice;
+
+    fn io(cap: usize) -> VolumeIo {
+        let dev = Arc::new(MemDevice::new(vec![0u8; 1 << 20]));
+        VolumeIo::new(
+            dev,
+            u64::MAX,
+            Arc::new(Mutex::new(SectorCache::new(cap))),
+            true,
+        )
+    }
+
+    /// Rewriting the same FAT sectors must not leave the eviction queue full
+    /// of duplicates: it was then compacted on every write (quadratic).
+    #[test]
+    fn eviction_queue_stays_bounded_under_rewrites() {
+        let mut v = io(16);
+        let mut b = [0u8; 4];
+        for i in 0..10_000u64 {
+            v.seek(SeekFrom::Start((i % 8) * SECTOR)).unwrap();
+            v.read_exact(&mut b).unwrap();
+            v.seek(SeekFrom::Start((i % 8) * SECTOR)).unwrap();
+            v.write_all(&(i as u32).to_le_bytes()).unwrap();
+            v.seek(SeekFrom::Start((i % 8) * SECTOR)).unwrap();
+            v.read_exact(&mut b).unwrap();
+            assert_eq!(u32::from_le_bytes(b), i as u32);
+        }
+        let c = v.cache.lock().unwrap();
+        assert!(c.order.len() <= c.map.len() + 1, "{} queued", c.order.len());
+    }
+
+    #[test]
+    fn cached_reads_see_small_and_large_writes() {
+        let mut v = io(64);
+        let mut b = [0u8; 1024];
+        v.read_exact(&mut b).unwrap();
+        v.seek(SeekFrom::Start(510)).unwrap();
+        v.write_all(&[7; 4]).unwrap(); // spans two cached sectors
+        v.seek(SeekFrom::Start(0)).unwrap();
+        v.read_exact(&mut b).unwrap();
+        assert_eq!(&b[508..516], &[0, 0, 7, 7, 7, 7, 0, 0]);
+        v.seek(SeekFrom::Start(0)).unwrap();
+        v.write_all(&[9; 64 * 1024]).unwrap();
+        v.seek(SeekFrom::Start(0)).unwrap();
+        v.read_exact(&mut b).unwrap();
+        assert!(b.iter().all(|&x| x == 9));
     }
 }

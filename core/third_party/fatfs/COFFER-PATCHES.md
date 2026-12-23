@@ -18,3 +18,7 @@ Vendored from crates.io `fatfs` 0.3.6 and used through `[patch.crates-io]`.
    zeroed (directories) is zeroed before it is linked into the chain, so a
    failed zeroing (protected hidden volume) never leaves random bytes inside
    a directory. Found in review.
+6. `src/fs.rs` + `src/file.rs`, `chain_hint`: a file remembers the last chain
+   position it reached and a seek starts from it. Coffer builds a
+   `FileSystem` per operation, so every 1 MiB chunk walked the cluster chain
+   from the start (quadratic on large files).

@@ -5,7 +5,9 @@
 //! Usage: demo <out.hc> <size-bytes> <password> <source-folder>
 use coffer_crypto::{CipherSuite, Prf};
 use coffer_fs::{format, mount_rw, Filesystem, FsChoice};
-use coffer_volume::{create_volume, BlockDevice, CancelToken, CreateParams, Credentials, FileDevice};
+use coffer_volume::{
+    create_volume, BlockDevice, CancelToken, CreateParams, Credentials, FileDevice,
+};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -14,11 +16,18 @@ fn os_rng(buf: &mut [u8]) -> Result<(), coffer_vfs::CofferError> {
 }
 
 fn copy_dir(fs: &dyn Filesystem, src: &Path, dst: &str) -> Result<(), String> {
-    let mut entries: Vec<_> = std::fs::read_dir(src).map_err(|e| e.to_string())?.flatten().collect();
+    let mut entries: Vec<_> = std::fs::read_dir(src)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .collect();
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let name = e.file_name().to_string_lossy().to_string();
-        let path = if dst == "/" { format!("/{name}") } else { format!("{dst}/{name}") };
+        let path = if dst == "/" {
+            format!("/{name}")
+        } else {
+            format!("{dst}/{name}")
+        };
         if e.path().is_dir() {
             fs.mkdir(&path).map_err(|x| x.to_string())?;
             copy_dir(fs, &e.path(), &path)?;
@@ -26,7 +35,8 @@ fn copy_dir(fs: &dyn Filesystem, src: &Path, dst: &str) -> Result<(), String> {
             let data = std::fs::read(e.path()).map_err(|x| x.to_string())?;
             fs.create_file(&path).map_err(|x| x.to_string())?;
             for (i, chunk) in data.chunks(1 << 20).enumerate() {
-                fs.write(&path, (i << 20) as u64, chunk).map_err(|x| x.to_string())?;
+                fs.write(&path, (i << 20) as u64, chunk)
+                    .map_err(|x| x.to_string())?;
             }
         }
     }
@@ -40,12 +50,26 @@ fn main() -> Result<(), String> {
     }
     let e = |x: coffer_vfs::CofferError| x.to_string();
     let size: u64 = a[2].parse().map_err(|_| "bad size")?;
-    std::fs::File::create(&a[1]).and_then(|f| f.set_len(size)).map_err(|x| x.to_string())?;
+    std::fs::File::create(&a[1])
+        .and_then(|f| f.set_len(size))
+        .map_err(|x| x.to_string())?;
     let dev: Arc<dyn BlockDevice> = Arc::new(FileDevice::open(&a[1], true).map_err(e)?);
-    let params = CreateParams { size, suite: CipherSuite::Aes, prf: Prf::Sha512, quick: false };
+    let params = CreateParams {
+        size,
+        suite: CipherSuite::Aes,
+        prf: Prf::Sha512,
+        quick: false,
+    };
     let vol = Arc::new(
-        create_volume(dev, &Credentials::new(a[3].as_bytes()), &params, &mut os_rng, &|_, _| {}, &CancelToken::new())
-            .map_err(e)?,
+        create_volume(
+            dev,
+            &Credentials::new(a[3].as_bytes()),
+            &params,
+            &mut os_rng,
+            &|_, _| {},
+            &CancelToken::new(),
+        )
+        .map_err(e)?,
     );
     format(vol.clone(), FsChoice::ExFat, "Coffer", 0x2026_1106).map_err(e)?;
     let fs = mount_rw(vol).map_err(e)?;

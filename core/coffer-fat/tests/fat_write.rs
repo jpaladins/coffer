@@ -391,3 +391,67 @@ fn case_only_rename() {
     assert_eq!(read_all(&fs, "/Note.TXT"), b"hi");
     fs.rename("/Note.TXT", "/Note.TXT").unwrap();
 }
+
+/// Interleaved files (fragmented chains), random access, cuts, removals and
+/// re-creation against an in-memory model: a stale chain position would
+/// return or overwrite another file's clusters.
+#[test]
+fn random_access_matches_model() {
+    use std::collections::BTreeMap;
+    let dev: Arc<dyn BlockDevice> = Arc::new(MemDevice::new(vec![0u8; 24 << 20]));
+    coffer_fat::format(dev.clone(), "MODEL", 7).unwrap();
+    let fs = FatFs::open_rw(dev.clone()).unwrap();
+    let mut model: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut seed = 0x1234_5678_9abc_def1u64;
+    let mut rnd = |k: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % k as u64) as usize
+    };
+    for step in 0..3000 {
+        let path = format!("/file{}.bin", rnd(4));
+        match model.get_mut(&path) {
+            None => {
+                fs.create_file(&path).unwrap();
+                model.insert(path, Vec::new());
+            }
+            Some(m) => match rnd(10) {
+                0 => {
+                    fs.remove(&path).unwrap();
+                    model.remove(&path);
+                }
+                1 => {
+                    let n = rnd(m.len() + 1);
+                    fs.set_len(&path, n as u64).unwrap();
+                    m.truncate(n);
+                }
+                2..=5 if m.len() < 1_500_000 => {
+                    let off = if rnd(3) == 0 {
+                        rnd(m.len() + 1)
+                    } else {
+                        m.len()
+                    };
+                    let data = vec![step as u8; 1 + rnd(40_000)];
+                    fs.write(&path, off as u64, &data).unwrap();
+                    m.resize(m.len().max(off + data.len()), 0);
+                    m[off..off + data.len()].copy_from_slice(&data);
+                }
+                _ => {
+                    let off = rnd(m.len() + 1);
+                    let mut buf = vec![0u8; 1 + rnd(60_000)];
+                    let n = fs.read(&path, off as u64, &mut buf).unwrap();
+                    assert_eq!(n, buf.len().min(m.len() - off), "step {step}");
+                    assert!(buf[..n] == m[off..off + n], "step {step}: {path} at {off}");
+                }
+            },
+        }
+    }
+    // A fresh mount sees the same content.
+    let again = FatFs::open(dev).unwrap();
+    for (path, m) in &model {
+        let mut buf = vec![0u8; m.len() + 1];
+        assert_eq!(again.read(path, 0, &mut buf).unwrap(), m.len());
+        assert!(buf[..m.len()] == m[..], "{path}");
+    }
+}

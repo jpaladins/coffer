@@ -294,7 +294,13 @@ pub struct FileSystem<T: ReadWriteSeek> {
     total_clusters: u32,
     fs_info: RefCell<FsInfoSector>,
     current_status_flags: Cell<FsStatusFlags>,
+    /// COFFER PATCH: see `chain_hint`.
+    pub(crate) chain_hint: Cell<Option<ChainHint>>,
 }
+
+/// COFFER PATCH: a known position in a cluster chain: (first cluster of the
+/// chain, zero-based index, cluster at that index).
+pub type ChainHint = (u32, u32, u32);
 
 impl<T: ReadWriteSeek> FileSystem<T> {
     /// Creates a new filesystem object instance.
@@ -351,7 +357,21 @@ impl<T: ReadWriteSeek> FileSystem<T> {
             total_clusters,
             fs_info: RefCell::new(fs_info),
             current_status_flags: Cell::new(status_flags),
+            chain_hint: Cell::new(None),
         })
+    }
+
+    /// COFFER PATCH: last chain position reached by a file. A caller that
+    /// builds a `FileSystem` per operation carries it to the next one, so
+    /// sequential access does not walk the chain from the start each time.
+    /// It must be dropped when a chain may have been cut or freed.
+    pub fn chain_hint(&self) -> Option<ChainHint> {
+        self.chain_hint.get()
+    }
+
+    /// COFFER PATCH: see `chain_hint`.
+    pub fn set_chain_hint(&self, hint: Option<ChainHint>) {
+        self.chain_hint.set(hint)
     }
 
     /// Returns a type of File Allocation Table (FAT) used by this filesystem.

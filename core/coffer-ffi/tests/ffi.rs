@@ -419,3 +419,26 @@ fn unclean_volume_is_flagged_and_can_drop_to_read_only() {
     ));
     assert_eq!(v.list("/".into()).unwrap().len(), 1);
 }
+
+/// Locking must drop the volume (XTS keys) and the container file at once,
+/// not when the caller's wrapper is garbage-collected.
+#[test]
+fn lock_drops_keys_and_device_immediately() {
+    let dev = container();
+    let weak = Arc::downgrade(&dev);
+    let v = open_device_secret(
+        dev,
+        &mut blob(b"ffi-pass", &[]),
+        opts(),
+        false,
+        None,
+        FfiCancel::new(),
+    )
+    .unwrap();
+    assert!(weak.upgrade().is_some());
+    v.lock();
+    assert!(weak.upgrade().is_none(), "keys outlive the lock");
+    // Still safe to ask: the description stays, the content is closed.
+    assert_eq!(v.info().cipher, "AES");
+    assert!(matches!(v.make_read_only(), Err(FfiError::Closed)));
+}
