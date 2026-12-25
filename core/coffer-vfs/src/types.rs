@@ -8,6 +8,9 @@ pub enum FsKind {
     Fat32,
     ExFat,
     Ntfs,
+    Ext2,
+    Ext3,
+    Ext4,
     Unknown,
 }
 
@@ -19,6 +22,9 @@ impl FsKind {
             FsKind::Fat32 => "FAT32",
             FsKind::ExFat => "exFAT",
             FsKind::Ntfs => "NTFS",
+            FsKind::Ext2 => "ext2",
+            FsKind::Ext3 => "ext3",
+            FsKind::Ext4 => "ext4",
             FsKind::Unknown => "unknown",
         }
     }
@@ -43,7 +49,8 @@ pub struct FsStats {
 }
 
 /// Read access to a filesystem inside an opened volume. Paths are absolute,
-/// `/`-separated, UTF-8; name comparison is case-insensitive.
+/// `/`-separated, UTF-8; name comparison is case-insensitive, except on
+/// ext2/3/4.
 pub trait Filesystem: Send + Sync {
     fn kind(&self) -> FsKind;
     fn stat(&self, path: &str) -> Result<DirEntry, CofferError>;

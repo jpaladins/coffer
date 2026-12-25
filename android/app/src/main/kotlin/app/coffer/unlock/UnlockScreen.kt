@@ -308,7 +308,13 @@ fun UnlockContent(
                 StatusBanner(
                     BannerKind.Warning,
                     stringResource(R.string.dirty_title) + "\n" +
-                        stringResource(if (state.dirtyReadOnlyForced) R.string.dirty_body_forced else R.string.dirty_body),
+                        stringResource(
+                            when {
+                                !state.dirtyReadOnlyForced -> R.string.dirty_body
+                                state.dirtyLinux -> R.string.dirty_body_forced_linux
+                                else -> R.string.dirty_body_forced
+                            },
+                        ),
                     action = if (state.dirtyReadOnlyForced) {
                         stringResource(R.string.unlock_read_only) to onDirtyReadOnly
                     } else {

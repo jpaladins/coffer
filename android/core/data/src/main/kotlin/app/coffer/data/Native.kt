@@ -77,7 +77,7 @@ interface VaultHandle {
 const val MAX_IO = 4 shl 20
 
 /** Seam over the Rust core, so the data layer is testable on the JVM. */
-/** A new volume: [cipher]/[prf] are core names, [fs] is "exFAT", "NTFS" or "FAT". */
+/** A new volume: [cipher]/[prf] are core names, [fs] is "exFAT", "NTFS", "ext4" or "FAT". */
 class CreateOptions(
     val size: Long,
     val cipher: String,

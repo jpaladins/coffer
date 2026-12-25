@@ -16,6 +16,8 @@ pub const MIN_FAT: u64 = 1 << 20;
 pub const MIN_EXFAT: u64 = 4 << 20;
 /// Smallest container Coffer creates with an NTFS filesystem.
 pub const MIN_NTFS: u64 = 10 << 20;
+/// Smallest container with an ext4 volume.
+pub const MIN_EXT4: u64 = 4 << 20;
 
 /// Header fields VeraCrypt 1.26.29 writes for a standard volume [oracle].
 const HEADER_VERSION: u16 = 5;

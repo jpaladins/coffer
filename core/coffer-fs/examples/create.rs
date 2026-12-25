@@ -3,9 +3,9 @@
 //! applies the deterministic changes of `mutate` and writes the manifest
 //! Windows checks (corpus/verify-created.ps1).
 //!
-//! Usage: create <out.hc> <size-bytes> <cipher> <prf> <pim> <fat|exfat|ntfs> <password> <manifest.json> [quick] [blank] [stress] [big]
+//! Usage: create <out.hc> <size-bytes> <cipher> <prf> <pim> <fat|exfat|ntfs|ext4> <password> <manifest.json> [quick] [blank] [stress] [big]
 //! `blank` leaves it empty, `stress` adds random changes;
-//! `big` also writes a 4.1 GiB file (exFAT and NTFS).
+//! `big` also writes a 4.1 GiB file (not on FAT).
 use coffer_crypto::{CipherSuite, Prf};
 use coffer_fs::{format, mount, mount_rw, FsChoice};
 use coffer_volume::{
@@ -32,7 +32,8 @@ fn run(a: &[String]) -> Result<(), String> {
         "fat" => FsChoice::Fat,
         "exfat" => FsChoice::ExFat,
         "ntfs" => FsChoice::Ntfs,
-        _ => return Err("fs must be fat, exfat or ntfs".into()),
+        "ext4" => FsChoice::Ext4,
+        _ => return Err("fs must be fat, exfat, ntfs or ext4".into()),
     };
     let quick = a.iter().any(|x| x == "quick");
     let big = a.iter().any(|x| x == "big");
@@ -99,7 +100,7 @@ fn run(a: &[String]) -> Result<(), String> {
 fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 9 {
-        eprintln!("usage: create <out.hc> <size> <cipher> <prf> <pim> <fat|exfat|ntfs> <password> <manifest.json> [quick] [big]");
+        eprintln!("usage: create <out.hc> <size> <cipher> <prf> <pim> <fat|exfat|ntfs|ext4> <password> <manifest.json> [quick] [big]");
         return ExitCode::from(2);
     }
     match run(&a) {

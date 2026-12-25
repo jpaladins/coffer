@@ -39,6 +39,20 @@ cd core; cargo run --release -p coffer-fs --example decrypt -- ..\corpus\out\ntf
 
 I test di `coffer-ntfs` e `coffer-fs` li usano se ci sono, altrimenti li saltano. `NTFS_SEEDS` e `NTFS_FUZZ_SECS` allungano i test casuali e quelli sui volumi danneggiati. Le scritture si controllano con `verify-created.ps1`.
 
+## ext2, ext3, ext4
+
+`ext-linux.py` gira su Linux come amministratore (anche in WSL). `make` crea i volumi di riferimento, uno per ogni variante del formato, e li fa riempire dal kernel; `verify` controlla un volume scritto da Coffer con `e2fsck` e con il kernel, lo fa modificare a un utente normale e salva il risultato, che Coffer deve poi rileggere.
+
+```powershell
+cd core; cargo run --release -p coffer-fs --example raw -- ..\corpus\out\ext\coffer\new.img ..\corpus\out\ext\coffer\new.img.json ext4 stress; cd ..
+wsl -d Ubuntu -u root sh corpus/ext-verify-all.sh
+cd core; $env:EXT_BACK = "..\..\corpus\out\ext\coffer\back\new.img"; cargo test -p coffer-fs --test ext_reference
+```
+
+`raw` vuole un file `new.img` già della dimensione giusta. `ext-verify-all.sh` esegue tutto su copie dentro Linux: volumi di riferimento, controllo di ogni `coffer/*.img`, e in `coffer/back/` ciò che Linux ha modificato.
+
+I test di `coffer-ext` e `coffer-fs` usano i volumi di riferimento se ci sono. `EXT_SEEDS` e `EXT_FUZZ_SECS` allungano i test casuali e quelli sui volumi danneggiati.
+
 ## Test
 
 ```powershell

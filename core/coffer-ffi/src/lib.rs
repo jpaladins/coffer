@@ -474,7 +474,7 @@ pub trait FfiProgress: Send + Sync {
 }
 
 /// Options of a new volume. `cipher`/`prf` are names from [`list_ciphers`]
-/// and [`list_prfs`]; `fs` is "exFAT", "NTFS" or "FAT". `extra_entropy` (e.g. touch
+/// and [`list_prfs`]; `fs` is "exFAT", "NTFS", "ext4" or "FAT". `extra_entropy` (e.g. touch
 /// samples) is mixed into the OS random bytes, never replacing them.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiCreateOptions {
@@ -593,6 +593,7 @@ pub fn create_device_secret(
         "exFAT" => (coffer_fs::FsChoice::ExFat, coffer_volume::MIN_EXFAT),
         "FAT" => (coffer_fs::FsChoice::Fat, coffer_volume::MIN_FAT),
         "NTFS" => (coffer_fs::FsChoice::Ntfs, coffer_volume::MIN_NTFS),
+        "ext4" => (coffer_fs::FsChoice::Ext4, coffer_volume::MIN_EXT4),
         other => {
             return Err(FfiError::Unsupported {
                 detail: format!("filesystem {other}"),

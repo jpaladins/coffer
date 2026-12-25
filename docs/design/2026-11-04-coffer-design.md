@@ -63,6 +63,7 @@ coffer/
 │  ├─ coffer-fat             FAT32 lettura e scrittura
 │  ├─ coffer-exfat           exFAT lettura e scrittura
 │  ├─ coffer-ntfs            NTFS 3.x lettura e scrittura (dalla 0.2.0)
+│  ├─ coffer-ext             ext2, ext3, ext4 lettura e scrittura, creazione ext4 (dalla 0.2.0)
 │  ├─ coffer-vfs             interfaccia comune ai filesystem (trait Filesystem)
 │  └─ coffer-ffi             binding UniFFI verso Kotlin
 ├─ android/
@@ -95,9 +96,10 @@ ABI supportate: `arm64-v8a` (principale), `armeabi-v7a`, `x86_64` (emulatori). m
   - `Volume` espone un `BlockDevice` decifrato a livello di settore.
   - La protezione del volume nascosto blocca le scritture del volume esterno nell'area nascosta.
   - `Volume::create(device, params, rng)` crea un volume standard.
-- **`coffer-vfs`**: `trait Filesystem { stat, list, open_read, open_write, create, mkdir, rename, remove, statfs, sync }`, con rilevamento automatico del tipo (FAT12/16/32, exFAT, NTFS).
+- **`coffer-vfs`**: `trait Filesystem { stat, list, open_read, open_write, create, mkdir, rename, remove, statfs, sync }`, con rilevamento automatico del tipo (FAT12/16/32, exFAT, NTFS, ext2/3/4).
 - **`coffer-fat` / `coffer-exfat`**: implementazioni di `Filesystem`, con formattazione (`mkfs`) usata dalla creazione guidata. `coffer-fat` può partire dal crate `fatfs` (MIT), ma la licenza va verificata in M0 e registrata in un ADR. `coffer-exfat` è un'implementazione propria, dato che non esistono crate maturi con scrittura.
 - **`coffer-ntfs`** (dalla 0.2.0): implementazione propria in Rust, scelta al posto di NTFS-3G (C, da eseguire nel processo che contiene le chiavi). Ogni operazione è una transazione: le modifiche ai metadati restano in memoria e vengono scritte solo se tutto è riuscito. Se il journal di Windows non è chiuso, il volume si apre solo in lettura.
+- **`coffer-ext`** (dalla 0.2.0): ext2, ext3 ed ext4 con lo stesso schema di transazioni di `coffer-ntfs`; ciò che viene liberato si scrive per ultimo, così un'interruzione può solo lasciare spazio occupato da nessuno. Il journal non viene usato: se è da completare, o se il volume ha funzioni sconosciute, si apre solo in lettura. I file nuovi ereditano proprietario e permessi della cartella; la radice dei volumi creati da Coffer è dell'utente 1000 e aperta a tutti, perché un utente normale di Linux possa usarla. Le cartelle con indice degli hash diventano elenchi semplici quando si aggiunge un nome.
 - **`coffer-ffi`**: API asincrona per Kotlin (UniFFI con supporto async). Handle opachi `VolumeHandle` e `FileHandle`; gli errori sono mappati su `CofferError`.
 
 ### 5.3 Flusso dei dati
@@ -120,7 +122,7 @@ Un volume aperto è tenuto vivo da un **foreground service** con una notifica "C
    - posizione (SAF) e dimensione;
    - cifrario (predefinito AES), KDF (predefinito PBKDF2-SHA-512, Argon2id disponibile) e PIM;
    - password con indicatore di robustezza, keyfile opzionali;
-   - filesystem: exFAT predefinito, NTFS e FAT32 opzionali (per FAT32, avviso sul limite di 4 GB per file);
+   - filesystem: exFAT predefinito, NTFS, ext4 e FAT32 opzionali (per FAT32, avviso sul limite di 4 GB per file);
    - formattazione rapida o completa, con avanzamento;
    - RNG di sistema (`getrandom`), più un mix opzionale di entropia tattile.
 6. **Sicurezza:** blocco automatico (alla chiusura dell'app e/o dopo un timeout configurabile), chiusura di tutti i volumi, FLAG_SECURE (attivo di default, disattivabile), schermata di blocco dell'app con PIN o impronta opzionale. "Ricorda password con impronta" è disattivato di default: se attivato, la password viene cifrata con una chiave dell'Android Keystore che richiede l'autenticazione biometrica, e l'utente vede un avviso esplicito.

@@ -1,3 +1,4 @@
 Coffer 0.2.0b
 • NTFS: apri, modifica e crea container con il file system di Windows
-• Se un volume NTFS non è stato chiuso bene da Windows, Coffer lo apre in sola lettura e ti dice perché
+• ext4: apri, modifica e crea container con il file system di Linux (anche ext2 ed ext3 già esistenti)
+• Se un volume NTFS o ext4 non è stato chiuso bene sul computer, Coffer lo apre in sola lettura e ti dice perché

@@ -8,12 +8,12 @@ APRI
 SFOGLIA E MODIFICA
 • Vista a elenco o a griglia, con anteprime delle foto create solo in memoria.
 • Ricerca e ordinamento per nome, data o dimensione.
-• Importa file, crea cartelle, rinomina, sposta ed elimina, anche più file insieme, su FAT, exFAT e NTFS.
+• Importa file, crea cartelle, rinomina, sposta ed elimina, anche più file insieme, su FAT, exFAT, NTFS ed ext4.
 • Apri i file con altre app senza lasciare copie in chiaro sul telefono.
 • Protezione del volume nascosto mentre scrivi in quello esterno.
 
 CREA
-• Nuovi container exFAT, NTFS o FAT, in pochi passaggi, che VeraCrypt sul computer apre come sempre.
+• Nuovi container exFAT, NTFS, ext4 o FAT, in pochi passaggi, che VeraCrypt sul computer apre come sempre.
 
 SICUREZZA E PRIVACY
 • Blocco automatico dei container, blocco dell'app con PIN o impronta, screenshot bloccati.

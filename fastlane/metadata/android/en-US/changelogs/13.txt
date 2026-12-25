@@ -1,3 +1,4 @@
 Coffer 0.2.0b
 • NTFS: open, edit and create containers with the Windows file system
-• If Windows did not close an NTFS volume properly, Coffer opens it read-only and tells you why
+• ext4: open, edit and create containers with the Linux file system (existing ext2 and ext3 too)
+• If the computer did not close an NTFS or ext4 volume properly, Coffer opens it read-only and tells you why

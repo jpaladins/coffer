@@ -102,6 +102,7 @@
     <string name="create_filesystem">Filesystem</string>
     <string name="create_fat_warning">FAT non può contenere file più grandi di 4 GB.</string>
     <string name="create_ntfs_note">NTFS è il file system di Windows. Su Mac è in sola lettura. Se usi anche un Mac, scegli exFAT.</string>
+    <string name="create_ext4_note">ext4 è il file system di Linux. Windows e Mac non lo aprono senza programmi aggiuntivi. Se usi anche quelli, scegli exFAT.</string>
     <string name="create_quick">Formattazione rapida</string>
     <string name="create_quick_warning">Più veloce, ma lo spazio libero conserva i vecchi byte del file: un osservatore potrebbe stimare quanti dati contiene. Usala solo con un file appena creato.</string>
     <string name="create_entropy">Casualità aggiuntiva (facoltativa)</string>
@@ -134,8 +135,9 @@
     <string name="settings_pin_help">Almeno %1$d cifre. L\'app lo chiede all\'avvio e dopo il tempo di blocco automatico.</string>
     <string name="about_title">Informazioni e licenze</string>
     <string name="dirty_title">Volume non chiuso correttamente</string>
-    <string name="dirty_body">L\'ultima sessione si è chiusa senza chiudere questo volume (app interrotta, batteria scarica, dispositivo rimosso). Scrivere ora potrebbe peggiorare eventuali danni: aprilo in sola lettura e controllalo con VeraCrypt e chkdsk su un computer.</string>
+    <string name="dirty_body">L\'ultima sessione si è chiusa senza chiudere questo volume (app interrotta, batteria scarica, dispositivo rimosso). Scrivere ora potrebbe peggiorare eventuali danni: aprilo in sola lettura e controllalo con VeraCrypt e chkdsk (fsck su Linux) su un computer.</string>
     <string name="dirty_body_forced">Windows ha ancora modifiche da completare in questo volume, quindi qui si può solo leggere. Per tornare a scrivere, aprilo con VeraCrypt su un computer Windows e smontalo da lì.</string>
+    <string name="dirty_body_forced_linux">Linux ha ancora modifiche da completare o errori da riparare in questo volume, quindi qui si può solo leggere. Per tornare a scrivere, aprilo con VeraCrypt su un computer Linux, controllalo con fsck se richiesto e smontalo da lì.</string>
     <string name="dirty_read_only">Sola lettura (consigliato)</string>
     <string name="dirty_continue">Continua</string>
     <string name="unlock_fingerprint_title">Conferma con l\'impronta</string>

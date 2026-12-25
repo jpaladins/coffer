@@ -13,6 +13,7 @@ coffer-vfs.workspace = true
 coffer-fat.workspace = true
 coffer-exfat.workspace = true
 coffer-ntfs.workspace = true
+coffer-ext.workspace = true
 
 [dev-dependencies]
 coffer-crypto = { path = "../coffer-crypto" }

@@ -52,6 +52,8 @@ data class UnlockUiState(
     val dirtyPrompt: Boolean = false,
     /** The core refuses to write (NTFS journal still open): only reading is offered. */
     val dirtyReadOnlyForced: Boolean = false,
+    /** The volume is one of Linux: that is where to repair it. */
+    val dirtyLinux: Boolean = false,
     /** A password for this vault is saved behind the fingerprint. */
     val hasRemembered: Boolean = false,
     val biometricAvailable: Boolean = false,
@@ -227,7 +229,10 @@ class UnlockViewModel @AssistedInject constructor(
                 val info = session.handle.info
                 if (info.wasDirty && !s.readOnly && !session.writeDenied) {
                     _uiState.update {
-                        it.copy(phase = UnlockPhase.Idle, offerBackupHeaders = false, dirtyPrompt = true, dirtyReadOnlyForced = !info.writable)
+                        it.copy(
+                            phase = UnlockPhase.Idle, offerBackupHeaders = false, dirtyPrompt = true,
+                            dirtyReadOnlyForced = !info.writable, dirtyLinux = info.fsKind.startsWith("ext"),
+                        )
                     }
                 } else {
                     _uiState.update { it.copy(phase = UnlockPhase.Idle, offerBackupHeaders = false) }

@@ -12,10 +12,11 @@ pub enum FsChoice {
     Fat,
     ExFat,
     Ntfs,
+    Ext4,
 }
 
 /// Formats a new (decrypted) volume. FAT needs at least `MIN_FAT` bytes of
-/// container, exFAT `MIN_EXFAT`, NTFS `MIN_NTFS` (checked by the caller against the
+/// container, exFAT `MIN_EXFAT`, NTFS `MIN_NTFS`, ext4 `MIN_EXT4` (checked by the caller against the
 /// container size; this checks the volume itself can hold the filesystem).
 pub fn format(
     volume: Arc<dyn BlockDevice>,
@@ -27,6 +28,7 @@ pub fn format(
         FsChoice::Fat => coffer_fat::format(volume, label, serial),
         FsChoice::ExFat => coffer_exfat::format(volume.as_ref(), label, serial),
         FsChoice::Ntfs => coffer_ntfs::format(volume, label, serial),
+        FsChoice::Ext4 => coffer_ext::format(volume, label, serial),
     }
 }
 
@@ -39,6 +41,15 @@ pub fn mount(volume: Arc<dyn BlockDevice>) -> Result<Box<dyn Filesystem>, Coffer
 /// Mounts for reading and writing (the underlying device must be writable).
 pub fn mount_rw(volume: Arc<dyn BlockDevice>) -> Result<Box<dyn Filesystem>, CofferError> {
     mount_with(volume, true)
+}
+
+fn has_ext(volume: &dyn BlockDevice) -> Result<bool, CofferError> {
+    let mut head = [0u8; 2048];
+    if volume.len() < head.len() as u64 {
+        return Ok(false);
+    }
+    volume.read_at(0, &mut head)?;
+    Ok(coffer_ext::is_ext(&head))
 }
 
 fn mount_with(
@@ -58,8 +69,14 @@ fn mount_with(
         FsKind::ExFat => Ok(Box::new(coffer_exfat::ExFatFs::open(volume)?)),
         FsKind::Ntfs if writable => Ok(Box::new(coffer_ntfs::NtfsFs::open_rw(volume)?)),
         FsKind::Ntfs => Ok(Box::new(coffer_ntfs::NtfsFs::open(volume)?)),
-        FsKind::Unknown => Err(CofferError::Corrupted(
-            "no FAT, exFAT or NTFS filesystem found in the volume".into(),
+        // Not in the first sector: Linux leaves it to whoever starts the PC.
+        _ if has_ext(volume.as_ref())? => Ok(if writable {
+            Box::new(coffer_ext::ExtFs::open_rw(volume)?)
+        } else {
+            Box::new(coffer_ext::ExtFs::open(volume)?)
+        }),
+        _ => Err(CofferError::Corrupted(
+            "no FAT, exFAT, NTFS or ext2/3/4 filesystem found in the volume".into(),
         )),
     }
 }

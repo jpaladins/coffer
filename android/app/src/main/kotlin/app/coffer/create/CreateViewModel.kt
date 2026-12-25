@@ -28,9 +28,10 @@ import kotlinx.coroutines.launch
 const val MIN_FAT_BYTES = 1L shl 20
 const val MIN_EXFAT_BYTES = 4L shl 20
 const val MIN_NTFS_BYTES = 10L shl 20
+const val MIN_EXT4_BYTES = 4L shl 20
 
 /** Names the core knows, in the order shown; the first is preselected. */
-val FILE_SYSTEMS = listOf("exFAT", "NTFS", "FAT")
+val FILE_SYSTEMS = listOf("exFAT", "NTFS", "ext4", "FAT")
 
 enum class CreateStep { Name, Size, Password, Review }
 
@@ -88,6 +89,7 @@ data class CreateUiState(
         get() = when (fs) {
             "FAT" -> MIN_FAT_BYTES
             "NTFS" -> MIN_NTFS_BYTES
+            "ext4" -> MIN_EXT4_BYTES
             else -> MIN_EXFAT_BYTES
         }
 }

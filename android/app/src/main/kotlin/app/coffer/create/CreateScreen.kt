@@ -319,6 +319,9 @@ private fun CreateContent(
                             if (state.fs == "NTFS") {
                                 Text(stringResource(R.string.create_ntfs_note), style = MaterialTheme.typography.bodySmall)
                             }
+                            if (state.fs == "ext4") {
+                                Text(stringResource(R.string.create_ext4_note), style = MaterialTheme.typography.bodySmall)
+                            }
                             SwitchRow(stringResource(R.string.create_quick), state.quick, enabled, viewModel::onQuickChange)
                             if (state.quick) {
                                 Text(stringResource(R.string.create_quick_warning), style = MaterialTheme.typography.bodySmall)
@@ -447,7 +450,9 @@ private fun Segmented(
                 enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
                 modifier = Modifier.fillMaxHeight(),
-            ) { Text(label) }
+                // With four choices the check mark would push the text onto two lines.
+                icon = { if (options.size < 4) SegmentedButtonDefaults.Icon(i == selected) },
+            ) { Text(label, maxLines = 1) }
         }
     }
 }

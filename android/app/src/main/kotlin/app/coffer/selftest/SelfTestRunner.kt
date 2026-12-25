@@ -43,7 +43,7 @@ class SelfTestRunner(
         native.selfTest().forEach { (name, ok) ->
             emit(CheckResult(CheckGroup.Crypto, name, if (ok) CheckStatus.Pass else CheckStatus.Fail))
         }
-        for (fs in listOf("exFAT", "NTFS", "FAT")) {
+        for (fs in listOf("exFAT", "NTFS", "ext4", "FAT")) {
             volumeChecks(fs).forEach { emit(it) }
         }
         deviceChecks(state).forEach { emit(it) }
