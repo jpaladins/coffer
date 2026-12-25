@@ -50,6 +50,8 @@ data class UnlockUiState(
     val protectHidden: Boolean = false,
     /** Unlocked, but the volume was not cleanly closed: read-only or continue? */
     val dirtyPrompt: Boolean = false,
+    /** The core refuses to write (NTFS journal still open): only reading is offered. */
+    val dirtyReadOnlyForced: Boolean = false,
     /** A password for this vault is saved behind the fingerprint. */
     val hasRemembered: Boolean = false,
     val biometricAvailable: Boolean = false,
@@ -223,8 +225,10 @@ class UnlockViewModel @AssistedInject constructor(
                         .onSuccess { _uiState.update { it.copy(hasRemembered = true) } }
                 }
                 val info = session.handle.info
-                if (info.wasDirty && info.writable) {
-                    _uiState.update { it.copy(phase = UnlockPhase.Idle, offerBackupHeaders = false, dirtyPrompt = true) }
+                if (info.wasDirty && !s.readOnly && !session.writeDenied) {
+                    _uiState.update {
+                        it.copy(phase = UnlockPhase.Idle, offerBackupHeaders = false, dirtyPrompt = true, dirtyReadOnlyForced = !info.writable)
+                    }
                 } else {
                     _uiState.update { it.copy(phase = UnlockPhase.Idle, offerBackupHeaders = false) }
                     _effects.send(UnlockEffect.NavigateToBrowser(vaultId))

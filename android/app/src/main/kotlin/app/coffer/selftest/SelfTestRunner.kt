@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
+import app.coffer.create.MIN_NTFS_BYTES
 import app.coffer.data.CofferException
 import app.coffer.data.CreateOptions
 import app.coffer.data.NativeCredentials
@@ -42,7 +43,7 @@ class SelfTestRunner(
         native.selfTest().forEach { (name, ok) ->
             emit(CheckResult(CheckGroup.Crypto, name, if (ok) CheckStatus.Pass else CheckStatus.Fail))
         }
-        for (fs in listOf("exFAT", "FAT")) {
+        for (fs in listOf("exFAT", "NTFS", "FAT")) {
             volumeChecks(fs).forEach { emit(it) }
         }
         deviceChecks(state).forEach { emit(it) }
@@ -162,7 +163,7 @@ class SelfTestRunner(
     )
 
     private fun options(fs: String) = CreateOptions(
-        size = 8L shl 20,
+        size = maxOf(8L shl 20, if (fs == "NTFS") MIN_NTFS_BYTES else 0),
         cipher = "AES",
         prf = "SHA-512",
         pim = 1,

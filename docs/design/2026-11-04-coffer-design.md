@@ -62,6 +62,7 @@ coffer/
 │  ├─ coffer-volume          BlockDevice, apertura e creazione volumi, volume nascosto
 │  ├─ coffer-fat             FAT32 lettura e scrittura
 │  ├─ coffer-exfat           exFAT lettura e scrittura
+│  ├─ coffer-ntfs            NTFS 3.x lettura e scrittura (dalla 0.2.0)
 │  ├─ coffer-vfs             interfaccia comune ai filesystem (trait Filesystem)
 │  └─ coffer-ffi             binding UniFFI verso Kotlin
 ├─ android/
@@ -94,8 +95,9 @@ ABI supportate: `arm64-v8a` (principale), `armeabi-v7a`, `x86_64` (emulatori). m
   - `Volume` espone un `BlockDevice` decifrato a livello di settore.
   - La protezione del volume nascosto blocca le scritture del volume esterno nell'area nascosta.
   - `Volume::create(device, params, rng)` crea un volume standard.
-- **`coffer-vfs`**: `trait Filesystem { stat, list, open_read, open_write, create, mkdir, rename, remove, statfs, sync }`, con rilevamento automatico del tipo (FAT32, exFAT oppure NTFS riconosciuto ma non supportato).
+- **`coffer-vfs`**: `trait Filesystem { stat, list, open_read, open_write, create, mkdir, rename, remove, statfs, sync }`, con rilevamento automatico del tipo (FAT12/16/32, exFAT, NTFS).
 - **`coffer-fat` / `coffer-exfat`**: implementazioni di `Filesystem`, con formattazione (`mkfs`) usata dalla creazione guidata. `coffer-fat` può partire dal crate `fatfs` (MIT), ma la licenza va verificata in M0 e registrata in un ADR. `coffer-exfat` è un'implementazione propria, dato che non esistono crate maturi con scrittura.
+- **`coffer-ntfs`** (dalla 0.2.0): implementazione propria in Rust, scelta al posto di NTFS-3G (C, da eseguire nel processo che contiene le chiavi). Ogni operazione è una transazione: le modifiche ai metadati restano in memoria e vengono scritte solo se tutto è riuscito. Se il journal di Windows non è chiuso, il volume si apre solo in lettura.
 - **`coffer-ffi`**: API asincrona per Kotlin (UniFFI con supporto async). Handle opachi `VolumeHandle` e `FileHandle`; gli errori sono mappati su `CofferError`.
 
 ### 5.3 Flusso dei dati
@@ -118,7 +120,7 @@ Un volume aperto è tenuto vivo da un **foreground service** con una notifica "C
    - posizione (SAF) e dimensione;
    - cifrario (predefinito AES), KDF (predefinito PBKDF2-SHA-512, Argon2id disponibile) e PIM;
    - password con indicatore di robustezza, keyfile opzionali;
-   - filesystem: exFAT predefinito, FAT32 opzionale (avviso sul limite di 4 GB per file);
+   - filesystem: exFAT predefinito, NTFS e FAT32 opzionali (per FAT32, avviso sul limite di 4 GB per file);
    - formattazione rapida o completa, con avanzamento;
    - RNG di sistema (`getrandom`), più un mix opzionale di entropia tattile.
 6. **Sicurezza:** blocco automatico (alla chiusura dell'app e/o dopo un timeout configurabile), chiusura di tutti i volumi, FLAG_SECURE (attivo di default, disattivabile), schermata di blocco dell'app con PIN o impronta opzionale. "Ricorda password con impronta" è disattivato di default: se attivato, la password viene cifrata con una chiave dell'Android Keystore che richiede l'autenticazione biometrica, e l'utente vede un avviso esplicito.
@@ -162,7 +164,7 @@ Un volume aperto è tenuto vivo da un **foreground service** con una notifica "C
 
 **Processo di rilascio:** semantic versioning, changelog pubblico, build riproducibili (requisito di F-Droid), chiave di firma generata e conservata offline con backup, Play App Signing.
 
-**Roadmap dopo la 1.0:** creazione di volumi nascosti; cambio di password, PIM e keyfile; NTFS in sola lettura; DocumentsProvider (Coffer visibile nell'app File di sistema); dischi USB via OTG (libaums o simili, licenza da verificare); generazione di keyfile; widget per la chiusura rapida; Coffer Supporter.
+**Roadmap dopo la 1.0:** creazione di volumi nascosti; cambio di password, PIM e keyfile; DocumentsProvider (Coffer visibile nell'app File di sistema); dischi USB via OTG (libaums o simili, licenza da verificare); generazione di keyfile; widget per la chiusura rapida; Coffer Supporter.
 
 ## 11. Rischi principali
 

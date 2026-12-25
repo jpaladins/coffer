@@ -11,10 +11,11 @@ use std::sync::Arc;
 pub enum FsChoice {
     Fat,
     ExFat,
+    Ntfs,
 }
 
 /// Formats a new (decrypted) volume. FAT needs at least `MIN_FAT` bytes of
-/// container, exFAT `MIN_EXFAT` (checked by the caller against the
+/// container, exFAT `MIN_EXFAT`, NTFS `MIN_NTFS` (checked by the caller against the
 /// container size; this checks the volume itself can hold the filesystem).
 pub fn format(
     volume: Arc<dyn BlockDevice>,
@@ -25,6 +26,7 @@ pub fn format(
     match fs {
         FsChoice::Fat => coffer_fat::format(volume, label, serial),
         FsChoice::ExFat => coffer_exfat::format(volume.as_ref(), label, serial),
+        FsChoice::Ntfs => coffer_ntfs::format(volume, label, serial),
     }
 }
 
@@ -54,9 +56,10 @@ fn mount_with(
         }
         FsKind::ExFat if writable => Ok(Box::new(coffer_exfat::ExFatFs::open_rw(volume)?)),
         FsKind::ExFat => Ok(Box::new(coffer_exfat::ExFatFs::open(volume)?)),
-        FsKind::Ntfs => Err(CofferError::Unsupported("NTFS".into())),
+        FsKind::Ntfs if writable => Ok(Box::new(coffer_ntfs::NtfsFs::open_rw(volume)?)),
+        FsKind::Ntfs => Ok(Box::new(coffer_ntfs::NtfsFs::open(volume)?)),
         FsKind::Unknown => Err(CofferError::Corrupted(
-            "no FAT or exFAT filesystem found in the volume".into(),
+            "no FAT, exFAT or NTFS filesystem found in the volume".into(),
         )),
     }
 }

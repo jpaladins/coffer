@@ -102,6 +102,7 @@
     <string name="create_strength_strong">Strong password</string>
     <string name="create_filesystem">Filesystem</string>
     <string name="create_fat_warning">FAT cannot store files larger than 4 GB.</string>
+    <string name="create_ntfs_note">NTFS is the Windows file system. On Mac it is read-only. If you also use Mac, choose exFAT.</string>
     <string name="create_quick">Quick format</string>
     <string name="create_quick_warning">Faster, but the free space keeps the file\'s old bytes: an observer may estimate how much data the container holds. Use only on a brand-new file.</string>
     <string name="create_entropy">Extra randomness (optional)</string>
@@ -135,6 +136,7 @@
     <string name="about_title">About and licenses</string>
     <string name="dirty_title">Volume not closed correctly</string>
     <string name="dirty_body">The last session ended without closing this volume (app stopped, battery empty, device removed). Writing now could make any damage worse: open it read-only and check it with VeraCrypt and chkdsk on a computer.</string>
+    <string name="dirty_body_forced">Windows still has changes to finish in this volume, so it can only be read here. To write again, open it with VeraCrypt on a Windows computer and dismount it from there.</string>
     <string name="dirty_read_only">Read-only (recommended)</string>
     <string name="dirty_continue">Continue</string>
     <string name="unlock_fingerprint_title">Confirm with your fingerprint</string>

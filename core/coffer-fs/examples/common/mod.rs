@@ -70,6 +70,81 @@ pub fn mutate(fs: &dyn Filesystem) -> Result<(), coffer_vfs::CofferError> {
     fs.sync()
 }
 
+/// A few thousand random (repeatable) changes, also to files that were
+/// already there: directories that grow and shrink, files of any size
+/// written in pieces, truncated, renamed, moved and removed.
+pub fn stress(fs: &dyn Filesystem, seed: u64, steps: u64) -> Result<(), coffer_vfs::CofferError> {
+    use coffer_vfs::CofferError as E;
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut next = |n: u64| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x >> 11) % n.max(1)
+    };
+    let (mut dirs, mut files) = (vec![String::new()], Vec::new());
+    let mut i = 0;
+    while i < dirs.len() {
+        let d = dirs[i].clone();
+        for e in fs.list(if d.is_empty() { "/" } else { &d })? {
+            let p = format!("{d}/{}", e.name);
+            if p.starts_with("/System Volume Information") {
+                continue;
+            }
+            if e.is_dir {
+                dirs.push(p);
+            } else {
+                files.push(p);
+            }
+        }
+        i += 1;
+    }
+    let pool = pattern(3 << 20, seed);
+    for step in 0..steps {
+        let dir = dirs[next(dirs.len() as u64) as usize].clone();
+        let long = if next(5) == 0 {
+            "nome lungo àèìòù ".repeat(1 + next(9) as usize)
+        } else {
+            String::new()
+        };
+        let new = format!("{dir}/{long}{step}.dat");
+        let which = next(files.len().max(1) as u64) as usize;
+        let done = match next(10) {
+            0 if dirs.len() < 60 => fs.mkdir(&new).map(|()| dirs.push(new)),
+            0..=4 => {
+                let n = [0, 200, 800, 5000, 70_000, 1_500_000][next(6) as usize];
+                let n = next(n + 1) as usize;
+                fs.create_file(&new).and_then(|()| {
+                    files.push(new.clone());
+                    fs.write(&new, 0, &pool[..n])
+                })
+            }
+            _ if files.is_empty() => Ok(()),
+            5 => {
+                let at = next(n_size(fs, &files[which]) + 5000);
+                fs.write(&files[which], at, &pool[1000..1000 + next(30_000) as usize])
+            }
+            6 => {
+                let len = next(2 * n_size(fs, &files[which]) + 100);
+                fs.set_len(&files[which], len)
+            }
+            7 => fs.rename(&files[which], &new).map(|()| files[which] = new),
+            _ => fs.remove(&files[which]).map(|()| {
+                files.swap_remove(which);
+            }),
+        };
+        match done {
+            Ok(()) | Err(E::NoSpace) | Err(E::Unsupported(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    fs.sync()
+}
+
+fn n_size(fs: &dyn Filesystem, p: &str) -> u64 {
+    fs.stat(p).map_or(0, |e| e.size).min(4 << 20)
+}
+
 pub fn walk(
     fs: &dyn Filesystem,
     dir: &str,
@@ -95,15 +170,26 @@ pub fn walk(
             let mut h = Sha256::new();
             let mut buf = vec![0u8; 4 << 20];
             let mut off = 0u64;
+            let mut unsupported = false;
             while off < e.size {
-                let n = fs.read(&p, off, &mut buf)?;
+                let n = match fs.read(&p, off, &mut buf) {
+                    // Links and files Windows compressed: not compared.
+                    Err(coffer_vfs::CofferError::Unsupported(_)) => {
+                        unsupported = true;
+                        break;
+                    }
+                    other => other?,
+                };
                 if n == 0 {
                     break;
                 }
                 h.update(&buf[..n]);
                 off += n as u64;
             }
-            let digest: String = h.finalize().iter().map(|x| format!("{x:02x}")).collect();
+            let mut digest: String = h.finalize().iter().map(|x| format!("{x:02x}")).collect();
+            if unsupported || (e.size == 0 && fs.read(&p, 0, &mut [0]).is_err()) {
+                digest = "unsupported".into();
+            }
             out.push(format!(
                 "{{\"path\":{:?},\"dir\":false,\"size\":{},\"sha256\":\"{}\"}}",
                 p, off, digest

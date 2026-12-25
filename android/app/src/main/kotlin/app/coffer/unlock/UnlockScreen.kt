@@ -307,9 +307,14 @@ fun UnlockContent(
             AnimatedVisibility(state.dirtyPrompt, enter = BannerEnter, exit = BannerExit) {
                 StatusBanner(
                     BannerKind.Warning,
-                    stringResource(R.string.dirty_title) + "\n" + stringResource(R.string.dirty_body),
-                    action = stringResource(R.string.dirty_read_only) to onDirtyReadOnly,
-                    secondAction = stringResource(R.string.dirty_continue) to onDirtyContinue,
+                    stringResource(R.string.dirty_title) + "\n" +
+                        stringResource(if (state.dirtyReadOnlyForced) R.string.dirty_body_forced else R.string.dirty_body),
+                    action = if (state.dirtyReadOnlyForced) {
+                        stringResource(R.string.unlock_read_only) to onDirtyReadOnly
+                    } else {
+                        stringResource(R.string.dirty_read_only) to onDirtyReadOnly
+                    },
+                    secondAction = if (state.dirtyReadOnlyForced) null else stringResource(R.string.dirty_continue) to onDirtyContinue,
                 )
             }
             AnimatedVisibility(state.biometricInvalidated, enter = BannerEnter, exit = BannerExit) {

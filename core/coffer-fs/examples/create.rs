@@ -3,8 +3,9 @@
 //! applies the deterministic changes of `mutate` and writes the manifest
 //! Windows checks (corpus/verify-created.ps1).
 //!
-//! Usage: create <out.hc> <size-bytes> <cipher> <prf> <pim> <fat|exfat> <password> <manifest.json> [quick] [big]
-//! `big` also writes a 4.1 GiB file (exFAT only).
+//! Usage: create <out.hc> <size-bytes> <cipher> <prf> <pim> <fat|exfat|ntfs> <password> <manifest.json> [quick] [blank] [stress] [big]
+//! `blank` leaves it empty, `stress` adds random changes;
+//! `big` also writes a 4.1 GiB file (exFAT and NTFS).
 use coffer_crypto::{CipherSuite, Prf};
 use coffer_fs::{format, mount, mount_rw, FsChoice};
 use coffer_volume::{
@@ -15,7 +16,7 @@ use std::sync::Arc;
 
 #[path = "common/mod.rs"]
 mod common;
-use common::{mutate, pattern, walk};
+use common::{mutate, pattern, stress, walk};
 
 fn os_rng(buf: &mut [u8]) -> Result<(), coffer_vfs::CofferError> {
     getrandom::fill(buf).map_err(|e| coffer_vfs::CofferError::Io(e.to_string()))
@@ -30,7 +31,8 @@ fn run(a: &[String]) -> Result<(), String> {
     let fs_choice = match a[6].as_str() {
         "fat" => FsChoice::Fat,
         "exfat" => FsChoice::ExFat,
-        _ => return Err("fs must be fat or exfat".into()),
+        "ntfs" => FsChoice::Ntfs,
+        _ => return Err("fs must be fat, exfat or ntfs".into()),
     };
     let quick = a.iter().any(|x| x == "quick");
     let big = a.iter().any(|x| x == "big");
@@ -67,7 +69,12 @@ fn run(a: &[String]) -> Result<(), String> {
             fs.kind().name(),
             fs.stats().map_err(e)?.free_bytes.unwrap_or(0) / 1024
         );
-        mutate(fs.as_ref()).map_err(e)?;
+        if !a.iter().any(|x| x == "blank") {
+            mutate(fs.as_ref()).map_err(e)?;
+        }
+        if a.iter().any(|x| x == "stress") {
+            stress(fs.as_ref(), size, 4000).map_err(e)?;
+        }
         if big {
             let total: u64 = (4 << 30) + (100 << 20);
             fs.create_file("/huge.bin").map_err(e)?;
@@ -92,7 +99,7 @@ fn run(a: &[String]) -> Result<(), String> {
 fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 9 {
-        eprintln!("usage: create <out.hc> <size> <cipher> <prf> <pim> <fat|exfat> <password> <manifest.json> [quick] [big]");
+        eprintln!("usage: create <out.hc> <size> <cipher> <prf> <pim> <fat|exfat|ntfs> <password> <manifest.json> [quick] [big]");
         return ExitCode::from(2);
     }
     match run(&a) {

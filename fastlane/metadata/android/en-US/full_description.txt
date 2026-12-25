@@ -8,12 +8,12 @@ OPEN
 BROWSE AND EDIT
 • List or grid view, with photo previews made in memory only.
 • Search and sort by name, date or size.
-• Import files, create folders, rename, move and delete, several files at once too, on FAT and exFAT.
+• Import files, create folders, rename, move and delete, several files at once too, on FAT, exFAT and NTFS.
 • Open files with other apps without leaving plaintext copies on your phone.
 • Hidden volume protection while you write to the outer one.
 
 CREATE
-• New FAT or exFAT containers in a few steps, which VeraCrypt on your computer opens as usual.
+• New exFAT, NTFS or FAT containers in a few steps, which VeraCrypt on your computer opens as usual.
 
 SECURITY AND PRIVACY
 • Automatic container lock, app lock with PIN or fingerprint, screenshots blocked.

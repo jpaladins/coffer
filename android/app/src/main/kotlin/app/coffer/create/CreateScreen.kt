@@ -312,11 +312,12 @@ private fun CreateContent(
                                 )
                             }
                             Section(stringResource(R.string.create_filesystem))
-                            Segmented(listOf("exFAT", "FAT"), if (state.fs == "FAT") 1 else 0, enabled) {
-                                viewModel.onFsChange(if (it == 1) "FAT" else "exFAT")
-                            }
+                            Segmented(FILE_SYSTEMS, FILE_SYSTEMS.indexOf(state.fs), enabled) { viewModel.onFsChange(FILE_SYSTEMS[it]) }
                             if (state.fs == "FAT") {
                                 Text(stringResource(R.string.create_fat_warning), style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (state.fs == "NTFS") {
+                                Text(stringResource(R.string.create_ntfs_note), style = MaterialTheme.typography.bodySmall)
                             }
                             SwitchRow(stringResource(R.string.create_quick), state.quick, enabled, viewModel::onQuickChange)
                             if (state.quick) {

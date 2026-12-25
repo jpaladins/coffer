@@ -9,7 +9,7 @@ mod layout;
 mod open;
 
 pub use coffer_crypto::{CancelToken, CofferError, Credentials};
-pub use create::{create_volume, CreateParams, Rng, MIN_EXFAT, MIN_FAT};
+pub use create::{create_volume, CreateParams, Rng, MIN_EXFAT, MIN_FAT, MIN_NTFS};
 pub use decrypted::{OpenedVolume, VolumeKind};
 pub use device::{BlockDevice, FileDevice, MemDevice};
 pub use layout::*;

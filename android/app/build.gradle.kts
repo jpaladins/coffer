@@ -18,8 +18,8 @@ android {
         applicationId = "com.coffer.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.1.7b"
+        versionCode = 13
+        versionName = "0.2.0b"
         // Only the ABIs the native core is built for: libraries that also ship
         // 32-bit x86 would make the app installable there, and crash at start.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

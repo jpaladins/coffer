@@ -65,6 +65,20 @@ class UnlockSecurityTest {
         return UnlockViewModel("v1", store, sm, remembered)
     }
 
+    /** NTFS with an open journal: the core only reads it, and the user is told. */
+    @Test
+    fun volume_that_cannot_be_written_says_why() = runTest {
+        val h = DirtyHandle().apply { readOnly = true }
+        val vm = vm(h)
+        advanceUntilIdle()
+        vm.onUnlock("secret".toCharArray())
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.dirtyPrompt)
+        assertTrue(vm.uiState.value.dirtyReadOnlyForced)
+        vm.onDirtyReadOnly()
+        assertFalse(vm.uiState.value.dirtyPrompt)
+    }
+
     @Test
     fun dirty_volume_offers_read_only() = runTest {
         val h = DirtyHandle()

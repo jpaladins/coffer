@@ -1,0 +1,12 @@
+[package]
+name = "coffer-ntfs"
+description = "NTFS 3.x for Coffer volumes (clean-room, checked against volumes made by Windows)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+coffer-crypto.workspace = true
+coffer-volume.workspace = true
+coffer-vfs.workspace = true

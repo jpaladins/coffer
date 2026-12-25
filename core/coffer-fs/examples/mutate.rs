@@ -3,7 +3,7 @@
 //! writes the resulting tree, as Coffer reads it back, to a JSON manifest.
 //! Windows then checks the same tree and runs chkdsk (corpus/verify-writes.ps1).
 //!
-//! Usage: mutate <container> <password> <manifest.json> [<hidden password to protect>]
+//! With STRESS set, random changes follow. Usage: mutate <container> <password> <manifest.json> [<hidden password to protect>]
 use coffer_crypto::Prf;
 use coffer_fs::{mount, mount_rw};
 use coffer_volume::{open_volume, BlockDevice, CancelToken, Credentials, FileDevice};
@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 #[path = "common/mod.rs"]
 mod common;
-use common::{mutate, walk};
+use common::{mutate, stress, walk};
 
 fn creds(pw: &str) -> Credentials {
     let mut c = Credentials::new(pw.as_bytes());
@@ -57,6 +57,9 @@ fn run(args: &[String]) -> Result<(), String> {
             fs.stats().map_err(e)?.free_bytes.unwrap_or(0) / 1024
         );
         mutate(fs.as_ref()).map_err(e)?;
+        if std::env::var_os("STRESS").is_some() {
+            stress(fs.as_ref(), 7, 4000).map_err(e)?;
+        }
     }
     let fs = mount(vol).map_err(e)?;
     let mut entries = Vec::new();

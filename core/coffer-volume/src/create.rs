@@ -14,6 +14,8 @@ use zeroize::Zeroizing;
 pub const MIN_FAT: u64 = 1 << 20;
 /// Smallest container Coffer creates with an exFAT filesystem.
 pub const MIN_EXFAT: u64 = 4 << 20;
+/// Smallest container Coffer creates with an NTFS filesystem.
+pub const MIN_NTFS: u64 = 10 << 20;
 
 /// Header fields VeraCrypt 1.26.29 writes for a standard volume [oracle].
 const HEADER_VERSION: u16 = 5;

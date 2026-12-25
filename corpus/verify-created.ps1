@@ -21,6 +21,8 @@ if (-not $isAdmin) {
 $vc = 'C:\Program Files\VeraCrypt\VeraCrypt.exe'
 $drive = 'Q'
 $root = "${drive}:\"
+# Without the usual limit of 260 characters.
+$long = "\\?\$root"
 $lines = New-Object System.Collections.ArrayList
 $failed = 0
 function Log($s) { [void]$lines.Add($s) }
@@ -39,6 +41,7 @@ try {
     # VeraCrypt detect it. /pim only when set.
     if ($j.hash -ne 'argon2') { $vcArgs += @('/hash', $j.hash) }
     if ($j.pim) { $vcArgs += @('/pim', "$($j.pim)") }
+    $since = Get-Date
     $p = Start-Process -FilePath $vc -ArgumentList $vcArgs -Wait -PassThru
     if (-not (Test-Path $root)) { Log "FAIL $label : mount failed (exit $($p.ExitCode))"; $failed++; continue }
     try {
@@ -55,8 +58,8 @@ try {
         $want = @{}
         foreach ($e in $expected) { $want[$e.path] = $e }
         $seen = @{}
-        foreach ($it in Get-ChildItem -LiteralPath $root -Recurse -Force | Where-Object { $_.FullName -notlike '*System Volume Information*' }) {
-          $rel = '/' + $it.FullName.Substring($root.Length).Replace('\', '/')
+        foreach ($it in Get-ChildItem -LiteralPath $long -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike '*System Volume Information*' }) {
+          $rel = '/' + $it.FullName.Substring($long.Length).Replace('\', '/')
           $seen[$rel] = $true
           $w = $want[$rel]
           if (-not $w) { Log "FAIL $label : unexpected $rel"; $failed++; continue }
@@ -64,15 +67,21 @@ try {
             if (-not $w.dir) { Log "FAIL $label : $rel is a directory"; $failed++ }
           } else {
             $h = (Get-FileHash -LiteralPath $it.FullName -Algorithm SHA256).Hash.ToLower()
+            if ($w.sha256 -eq 'unsupported') { continue } # link or file Windows compressed
             if ($w.dir -or $it.Length -ne $w.size -or $h -ne $w.sha256) { Log "FAIL $label : $rel differs (size $($it.Length), sha $h)"; $failed++ }
           }
         }
         foreach ($k in $want.Keys) { if (-not $seen[$k]) { Log "FAIL $label : missing $k"; $failed++ } }
         Log "     $label : compared $($want.Count) entries with Windows"
       } else {
-        $n = @(Get-ChildItem -LiteralPath $root -Recurse -Force | Where-Object { $_.FullName -notlike '*System Volume Information*' }).Count
+        $n = @(Get-ChildItem -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike '*System Volume Information*' }).Count
         Log "     $label : $n entries"
       }
+      # The NTFS driver checks things chkdsk does not mention (event 55).
+      Start-Sleep -Milliseconds 500
+      $damaged = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 55; StartTime = $since } -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProviderName -match 'ntfs' -and $_.ToXml() -match "'DriveName'>${drive}:" })
+      if ($damaged.Count) { Log "FAIL $label : Windows reports the volume as damaged"; $failed++ }
     } finally {
       Start-Process -FilePath $vc -ArgumentList '/q','/s','/u',$drive -Wait | Out-Null
     }

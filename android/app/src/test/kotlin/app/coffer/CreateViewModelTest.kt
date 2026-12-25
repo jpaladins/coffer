@@ -154,6 +154,12 @@ class CreateViewModelTest {
         vm.onSizeUnitGb(false)
         vm.onSizeChange("3") // 3 MiB < exFAT minimum
         assertEquals(Blocker.SIZE_TOO_SMALL, vm.blocker("pw".toCharArray(), "pw".toCharArray()))
+        vm.onFsChange("NTFS")
+        vm.onSizeChange("9")
+        assertEquals(Blocker.SIZE_TOO_SMALL, vm.blocker("pw".toCharArray(), "pw".toCharArray()))
+        vm.onSizeChange("10")
+        assertNull(vm.blocker("pw".toCharArray(), "pw".toCharArray()))
+        vm.onSizeChange("3")
         vm.onFsChange("FAT")
         assertNull(vm.blocker("pw".toCharArray(), "pw".toCharArray()))
         assertEquals(Blocker.PASSWORD_MISMATCH, vm.blocker("pw".toCharArray(), "px".toCharArray()))

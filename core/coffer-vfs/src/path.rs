@@ -23,10 +23,10 @@ pub fn names_equal(a: &str, b: &str) -> bool {
         .eq(b.chars().flat_map(char::to_uppercase))
 }
 
-/// Characters FAT and exFAT forbid in names (besides control characters).
+/// Characters Windows forbids in names (besides control characters).
 const FORBIDDEN: &[char] = &['"', '*', '/', ':', '<', '>', '?', '\u{5c}', '|'];
 
-/// Checks a single name for creation on FAT/exFAT: 1..=255 UTF-16 units, no
+/// Checks a single name for creation, same rules on every filesystem: 1..=255 UTF-16 units, no
 /// forbidden or control characters, not `.`/`..`, no trailing space or dot
 /// (Windows silently strips those, which would make the file unreachable).
 pub fn validate_name(name: &str) -> Result<(), CofferError> {

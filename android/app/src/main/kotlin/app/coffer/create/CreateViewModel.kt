@@ -27,6 +27,10 @@ import kotlinx.coroutines.launch
 /** Smallest containers per filesystem (the core enforces the same). */
 const val MIN_FAT_BYTES = 1L shl 20
 const val MIN_EXFAT_BYTES = 4L shl 20
+const val MIN_NTFS_BYTES = 10L shl 20
+
+/** Names the core knows, in the order shown; the first is preselected. */
+val FILE_SYSTEMS = listOf("exFAT", "NTFS", "FAT")
 
 enum class CreateStep { Name, Size, Password, Review }
 
@@ -80,7 +84,12 @@ data class CreateUiState(
         get() = sizeText.toLongOrNull()?.takeIf { it > 0 }?.let { it shl if (sizeGb) 30 else 20 }
     /** Only a warning: the container may go to another storage. */
     val overPhoneSpace: Boolean get() = sizeBytes.let { it != null && phoneFreeBytes != null && it > phoneFreeBytes }
-    val minBytes: Long get() = if (fs == "FAT") MIN_FAT_BYTES else MIN_EXFAT_BYTES
+    val minBytes: Long
+        get() = when (fs) {
+            "FAT" -> MIN_FAT_BYTES
+            "NTFS" -> MIN_NTFS_BYTES
+            else -> MIN_EXFAT_BYTES
+        }
 }
 
 sealed interface CreateEffect {

@@ -326,12 +326,22 @@ dependencies = [
  "coffer-crypto",
  "coffer-exfat",
  "coffer-fat",
+ "coffer-ntfs",
  "coffer-vfs",
  "coffer-volume",
  "getrandom",
  "serde_json",
  "sha2",
  "zeroize",
+]
+
+[[package]]
+name = "coffer-ntfs"
+version = "0.1.0"
+dependencies = [
+ "coffer-crypto",
+ "coffer-vfs",
+ "coffer-volume",
 ]
 
 [[package]]

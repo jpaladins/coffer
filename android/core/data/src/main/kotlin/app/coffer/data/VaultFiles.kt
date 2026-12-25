@@ -11,7 +11,7 @@ fun childPath(dir: String, name: String): String = if (dir == "/") "/$name" else
 private const val FORBIDDEN = "\"*/:<>?|\\"
 
 /**
- * Makes a name from another app (SAF display name) valid on FAT/exFAT:
+ * Makes a name from another app (SAF display name) valid on FAT, exFAT and NTFS:
  * forbidden and control characters become '_', trailing dots and spaces go,
  * and long names are cut to 255 UTF-16 units keeping the extension.
  */
@@ -42,7 +42,7 @@ private fun fitName(name: String, suffix: String): String {
     return "$stem$suffix$ext"
 }
 
-/** True when [path] exists (lookup is case-insensitive on FAT/exFAT). */
+/** True when [path] exists (lookup is case-insensitive on every filesystem). */
 fun VaultHandle.exists(path: String): Boolean = try {
     stat(path)
     true

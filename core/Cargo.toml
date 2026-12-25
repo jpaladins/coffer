@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["coffer-crypto", "coffer-volume", "coffer-vfs", "coffer-fat", "coffer-exfat", "coffer-fs", "coffer-ffi"]
+members = ["coffer-crypto", "coffer-volume", "coffer-vfs", "coffer-fat", "coffer-exfat", "coffer-ntfs", "coffer-fs", "coffer-ffi"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,7 @@ coffer-volume = { path = "coffer-volume" }
 coffer-vfs = { path = "coffer-vfs" }
 coffer-fat = { path = "coffer-fat" }
 coffer-exfat = { path = "coffer-exfat" }
+coffer-ntfs = { path = "coffer-ntfs" }
 thiserror = "2"
 zeroize = { version = "1", features = ["zeroize_derive"] }
 rayon = "1"

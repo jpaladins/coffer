@@ -29,6 +29,16 @@ powershell -ExecutionPolicy Bypass -File corpus\populate.ps1 -File aes-sha512-ex
 
 Nota: il montaggio da riga di comando di un volume Argon2id (`/hash argon2`) apre una finestra di dialogo nonostante `/s` e non viene popolato.
 
+## NTFS
+
+`ntfs-reference.ps1` (chiede una volta i permessi di amministratore) crea volumi NTFS con VeraCrypt Format, li riempie da Windows (file residenti, frammentati, compressi, sparsi, collegamenti, migliaia di file) e salva in `out/ntfs/` il contenuto visto da Windows. I volumi decifrati per i test si ottengono così:
+
+```powershell
+cd core; cargo run --release -p coffer-fs --example decrypt -- ..\corpus\out\ntfs\basic-64m.hc coffer-test ..\corpus\out\ntfs\img\basic-64m.img
+```
+
+I test di `coffer-ntfs` e `coffer-fs` li usano se ci sono, altrimenti li saltano. `NTFS_SEEDS` e `NTFS_FUZZ_SECS` allungano i test casuali e quelli sui volumi danneggiati. Le scritture si controllano con `verify-created.ps1`.
+
 ## Test
 
 ```powershell
