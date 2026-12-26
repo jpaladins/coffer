@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.browser
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -69,13 +70,12 @@ fun FileTile(
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp),
                     )
                 }
-                if (!selecting) {
-                    // A soft disc keeps the menu readable over photos.
-                    Surface(
-                        Modifier.align(Alignment.TopEnd).padding(4.dp),
-                        shape = CircleShape,
-                        color = c.surface.copy(alpha = 0.72f),
-                    ) { EntryMenu(e, writable, actions, onRename, onDelete) }
+                if (!selecting && (writable || !e.isDir)) {
+                    // A soft disc, smaller than the touch area, keeps the menu readable over photos.
+                    Box(Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp), contentAlignment = Alignment.Center) {
+                        Surface(Modifier.size(32.dp), shape = CircleShape, color = c.surface.copy(alpha = 0.72f)) {}
+                        EntryMenu(e, writable, actions, onRename, onDelete)
+                    }
                 }
             }
             Text(

@@ -3,6 +3,7 @@ package app.coffer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -53,7 +54,7 @@ fun StatusBanner(
                 Text(text, style = MaterialTheme.typography.bodyMedium)
             }
             if (action != null || secondAction != null) {
-                Row(Modifier.padding(start = 24.dp)) {
+                FlowRow(Modifier.padding(start = 24.dp)) {
                     listOfNotNull(action, secondAction).forEach { (label, onClick) ->
                         TextButton(onClick = onClick) { Text(label, color = fg) }
                     }

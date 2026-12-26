@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tagline">I tuoi volumi VeraCrypt®, al sicuro in tasca</string>
-    <string name="native_ok">Motore di cifratura pronto</string>
-    <string name="native_failed">Impossibile caricare il motore di cifratura</string>
 
     <string name="vaults_title">I miei Coffer</string>
     <string name="vaults_empty_title">Nessun container</string>
@@ -21,7 +19,7 @@
     <string name="unlock_keyfiles">Keyfile</string>
     <string name="unlock_add_keyfile">Aggiungi keyfile</string>
     <string name="unlock_kdf">Derivazione della chiave</string>
-    <string name="unlock_kdf_auto">Rileva automaticamente (più lento)</string>
+    <string name="unlock_kdf_auto">Automatica (più lenta)</string>
     <string name="unlock_button">Sblocca</string>
     <string name="unlock_cancel">Annulla</string>
     <string name="unlock_working">Verifica della password… può richiedere qualche secondo.</string>
@@ -39,7 +37,6 @@
     <string name="browser_export">Esporta…</string>
     <string name="browser_open_with">Apri con…</string>
     <string name="browser_lock">Blocca</string>
-    <string name="browser_items">%1$d elementi</string>
     <string name="export_done">%1$s esportato</string>
     <string name="export_failed">Esportazione non riuscita: %1$s</string>
 
@@ -74,6 +71,9 @@
     <string name="browser_delete">Elimina</string>
     <string name="browser_delete_title">Eliminare %1$s?</string>
     <string name="browser_delete_body">Verrà rimosso dal container, con tutto il contenuto. L\'operazione non si può annullare.</string>
+    <string name="browser_delete_body_file">Verrà rimosso dal container. L\'operazione non si può annullare.</string>
+    <string name="browser_delete_body_many">Verranno rimossi dal container, con tutto il contenuto delle cartelle. L\'operazione non si può annullare.</string>
+    <string name="browser_root">Cartella principale</string>
     <string name="browser_name">Nome</string>
     <string name="browser_ok">OK</string>
     <string name="browser_cancel">Annulla</string>
@@ -99,7 +99,7 @@
     <string name="create_strength_fair">Password discreta</string>
     <string name="create_strength_good">Password buona</string>
     <string name="create_strength_strong">Password forte</string>
-    <string name="create_filesystem">Filesystem</string>
+    <string name="create_filesystem">File system</string>
     <string name="create_fat_warning">FAT non può contenere file più grandi di 4 GB.</string>
     <string name="create_ntfs_note">NTFS è il file system di Windows. Su Mac è in sola lettura. Se usi anche un Mac, scegli exFAT.</string>
     <string name="create_ext4_note">ext4 è il file system di Linux. Windows e Mac non lo aprono senza programmi aggiuntivi. Se usi anche quelli, scegli exFAT.</string>
@@ -114,10 +114,10 @@
     <string name="create_size_min">Il minimo per %2$s è %1$d MB.</string>
     <string name="create_need_password">Inserisci una password o aggiungi un keyfile.</string>
     <string name="create_password_mismatch">Le due password non coincidono.</string>
-    <string name="error_invalid_size">Questa dimensione non è valida per il filesystem scelto.</string>
+    <string name="error_invalid_size">Questa dimensione non è valida per il file system scelto.</string>
     <string name="lock_title">Coffer è bloccato</string>
     <string name="lock_use_pin">Usa il PIN</string>
-    <string name="lock_wrong_pin">PIN errato. Ancora %1$d tentativi prima di una pausa.</string>
+    <string name="lock_wrong_pin">PIN errato. Tentativi rimasti: %1$d.</string>
     <string name="lock_pin">PIN</string>
     <string name="lock_wait">Troppi tentativi. Riprova tra %1$d s.</string>
     <string name="lock_unlock">Sblocca</string>
@@ -191,7 +191,7 @@
     <string name="vault_details_cipher">Cifratura</string>
     <string name="vault_details_prf">Derivazione della chiave (PRF)</string>
     <string name="vault_details_fs">File system</string>
-    <string name="vault_details_unknown">Sconosciuta</string>
+    <string name="vault_details_unknown">Non disponibile</string>
     <string name="vault_details_locked_hint">Sblocca il container per vederne cifratura e file system.</string>
     <string name="vaults_settings">Impostazioni</string>
     <string name="browser_search">Cerca in questa cartella</string>
@@ -220,6 +220,7 @@
     <string name="create_review_hint">Controlla le impostazioni. Quando premi Crea, Android ti chiede dove salvare il file.</string>
     <string name="create_remove_keyfile">Rimuovi %1$s</string>
     <string name="create_strength_label">Robustezza della password: %1$s</string>
+    <string name="create_pim">PIM</string>
     <string name="create_none">Nessuno</string>
     <string name="viewer_image">Immagine %1$s, tocca due volte per ingrandire</string>
     <string name="settings_section_security">Sicurezza</string>
@@ -304,7 +305,7 @@
     <string name="selftest_app_lock">Blocco dell\'app attivo</string>
     <string name="selftest_keystore">Chiavi in hardware sicuro</string>
     <string name="selftest_rng">Generatore casuale di sistema</string>
-    <string name="selftest_hint_screenshots">Attiva "Blocca screenshot" nelle Impostazioni.</string>
+    <string name="selftest_hint_screenshots">Attiva "Blocca gli screenshot" nelle Impostazioni.</string>
     <string name="selftest_hint_screen_lock">Imposta un PIN, una sequenza o una password per il telefono: senza, la memoria del telefono è meno protetta.</string>
     <string name="selftest_hint_app_lock">Attiva il blocco dell\'app nelle Impostazioni per una barriera in più.</string>
     <string name="selftest_hint_keystore">Questo telefono conserva le chiavi solo via software: lo sblocco con l\'impronta è meno protetto.</string>

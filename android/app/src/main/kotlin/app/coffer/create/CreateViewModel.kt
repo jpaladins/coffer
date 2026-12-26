@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.create
 
+import app.coffer.settings.UiPrefs
 import app.coffer.transfer.WorkKind
 import app.coffer.transfer.Work
 import app.coffer.transfer.OngoingWork
@@ -107,6 +108,7 @@ class CreateViewModel @Inject constructor(
     private val documents: DocumentAccess,
     private val guard: LockGuard,
     private val ongoing: OngoingWork = OngoingWork(),
+    private val uiPrefs: UiPrefs? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         CreateUiState(ciphers = native.ciphers(), prfs = native.prfs(), phoneFreeBytes = documents.phoneFreeBytes()),
@@ -247,6 +249,8 @@ class CreateViewModel @Inject constructor(
                     _uiState.update { it.copy(phase = CreatePhase.Creating(p)) }
                     publish(p)
                 }, signal)
+                // A new container is opened right away: that is its first access.
+                uiPrefs?.recordAccess(session.ref.id, System.currentTimeMillis())
                 _uiState.update { it.copy(phase = CreatePhase.Idle) }
                 _effects.send(CreateEffect.Opened(session.ref.id))
             } catch (_: CofferException.Cancelled) {

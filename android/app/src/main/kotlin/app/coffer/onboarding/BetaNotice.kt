@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.onboarding
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,13 +66,16 @@ fun BetaNotice(onAccept: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Spacer(Modifier.height(24.dp))
-            HexBadge(
-                Icons.Filled.Warning,
-                size = 96.dp,
-                container = MaterialTheme.colorScheme.tertiaryContainer,
-                content = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
+            // On a phone on its side the text comes first.
+            if (LocalConfiguration.current.screenHeightDp >= 480) {
+                Spacer(Modifier.height(24.dp))
+                HexBadge(
+                    Icons.Filled.Warning,
+                    size = 96.dp,
+                    container = MaterialTheme.colorScheme.tertiaryContainer,
+                    content = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
             Text(
                 stringResource(R.string.beta_title),
                 style = MaterialTheme.typography.headlineMedium,

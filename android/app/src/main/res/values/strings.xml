@@ -2,8 +2,6 @@
 <resources>
     <string name="app_name" translatable="false">Coffer</string>
     <string name="tagline">Your VeraCrypt® volumes, safe in your pocket</string>
-    <string name="native_ok">Encryption engine ready</string>
-    <string name="native_failed">Encryption engine failed to load</string>
 
     <string name="vaults_title">My Coffers</string>
     <string name="vaults_empty_title">No containers yet</string>
@@ -22,7 +20,7 @@
     <string name="unlock_keyfiles">Keyfiles</string>
     <string name="unlock_add_keyfile">Add keyfile</string>
     <string name="unlock_kdf">Key derivation</string>
-    <string name="unlock_kdf_auto">Detect automatically (slower)</string>
+    <string name="unlock_kdf_auto">Automatic (slower)</string>
     <string name="unlock_button">Unlock</string>
     <string name="unlock_cancel">Cancel</string>
     <string name="unlock_working">Checking password… this can take a few seconds.</string>
@@ -40,7 +38,6 @@
     <string name="browser_export">Export…</string>
     <string name="browser_open_with">Open with…</string>
     <string name="browser_lock">Lock</string>
-    <string name="browser_items">%1$d items</string>
     <string name="export_done">Exported %1$s</string>
     <string name="export_failed">Export failed: %1$s</string>
 
@@ -75,6 +72,9 @@
     <string name="browser_delete">Delete</string>
     <string name="browser_delete_title">Delete %1$s?</string>
     <string name="browser_delete_body">It will be removed from the container, with everything inside it. This cannot be undone.</string>
+    <string name="browser_delete_body_file">It will be removed from the container. This cannot be undone.</string>
+    <string name="browser_delete_body_many">They will be removed from the container, with everything inside the folders. This cannot be undone.</string>
+    <string name="browser_root">Main folder</string>
     <string name="browser_name">Name</string>
     <string name="browser_ok">OK</string>
     <string name="browser_cancel">Cancel</string>
@@ -100,7 +100,7 @@
     <string name="create_strength_fair">Fair password</string>
     <string name="create_strength_good">Good password</string>
     <string name="create_strength_strong">Strong password</string>
-    <string name="create_filesystem">Filesystem</string>
+    <string name="create_filesystem">File system</string>
     <string name="create_fat_warning">FAT cannot store files larger than 4 GB.</string>
     <string name="create_ntfs_note">NTFS is the Windows file system. On Mac it is read-only. If you also use Mac, choose exFAT.</string>
     <string name="create_ext4_note">ext4 is the Linux file system. Windows and Mac cannot open it without extra programs. If you also use them, choose exFAT.</string>
@@ -115,10 +115,10 @@
     <string name="create_size_min">The minimum for %2$s is %1$d MB.</string>
     <string name="create_need_password">Enter a password or add a keyfile.</string>
     <string name="create_password_mismatch">The two passwords do not match.</string>
-    <string name="error_invalid_size">This size is not valid for the chosen filesystem.</string>
+    <string name="error_invalid_size">This size is not valid for the chosen file system.</string>
     <string name="lock_title">Coffer is locked</string>
     <string name="lock_use_pin">Use PIN</string>
-    <string name="lock_wrong_pin">Wrong PIN. %1$d attempts left before a pause.</string>
+    <string name="lock_wrong_pin">Wrong PIN. Attempts left: %1$d.</string>
     <string name="lock_pin">PIN</string>
     <string name="lock_wait">Too many attempts. Try again in %1$d s.</string>
     <string name="lock_unlock">Unlock</string>
@@ -193,7 +193,7 @@
     <string name="vault_details_cipher">Encryption</string>
     <string name="vault_details_prf">Key derivation (PRF)</string>
     <string name="vault_details_fs">File system</string>
-    <string name="vault_details_unknown">Unknown</string>
+    <string name="vault_details_unknown">Not available</string>
     <string name="vault_details_locked_hint">Unlock the container to see its encryption and file system.</string>
     <string name="vaults_settings">Settings</string>
     <string name="browser_search">Search in this folder</string>
@@ -222,6 +222,7 @@
     <string name="create_review_hint">Check the settings. When you tap Create, Android asks where to save the file.</string>
     <string name="create_remove_keyfile">Remove %1$s</string>
     <string name="create_strength_label">Password strength: %1$s</string>
+    <string name="create_pim">PIM</string>
     <string name="create_none">None</string>
     <string name="viewer_image">Image %1$s, double tap to zoom</string>
     <string name="settings_section_security">Security</string>

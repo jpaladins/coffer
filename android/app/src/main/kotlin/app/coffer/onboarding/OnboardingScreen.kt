@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.onboarding
 
+import androidx.compose.ui.platform.LocalConfiguration
 import app.coffer.ui.theme.CofferGreen
 import app.coffer.ui.theme.CofferGold
 import androidx.compose.animation.animateColorAsState
@@ -80,14 +81,17 @@ fun OnboardingScreen(onFinish: (OnboardingExit) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    HexBadge(
-                        p.icon,
-                        size = 128.dp,
-                        // Brand mark: the same green and gold in both themes.
-                        container = CofferGreen,
-                        content = CofferGold,
-                    )
-                    Spacer(Modifier.height(32.dp))
+                    // On a phone on its side the text comes first.
+                    if (LocalConfiguration.current.screenHeightDp >= 480) {
+                        HexBadge(
+                            p.icon,
+                            size = 128.dp,
+                            // Brand mark: the same green and gold in both themes.
+                            container = CofferGreen,
+                            content = CofferGold,
+                        )
+                        Spacer(Modifier.height(32.dp))
+                    }
                     Text(stringResource(p.title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                     Text(

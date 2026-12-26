@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.create
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import android.content.Intent
 import android.content.Context
@@ -170,7 +175,7 @@ fun CreateScreen(viewModel: CreateViewModel, onBack: () -> Unit, onOpened: (Stri
 
 private fun TextFieldState.peek(): CharArray = CharArray(text.length) { text[it] }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CreateContent(
     state: CreateUiState,
@@ -185,7 +190,8 @@ private fun CreateContent(
     val cf = confirm.peek()
     val blocker = viewModel.stepBlocker(state.step, pw, cf)
     val strength = PasswordStrength.estimate(pw)
-    val shortPassword = pw.isNotEmpty() && pw.size < PasswordStrength.RECOMMENDED_LENGTH
+    val hasPassword = pw.isNotEmpty()
+    val shortPassword = hasPassword && pw.size < PasswordStrength.RECOMMENDED_LENGTH
     pw.fill('\u0000')
     cf.fill('\u0000')
     val enabled = !state.busy
@@ -196,9 +202,13 @@ private fun CreateContent(
         stringResource(R.string.create_step_review),
     )
     val animate = rememberAnimationsEnabled()
+    // On a phone on its side the keyboard leaves room for the field only.
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val typing = screenHeight < 480 && WindowInsets.isImeVisible
+    val roomForReason = screenHeight >= 720 || !WindowInsets.isImeVisible
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (!typing) TopAppBar(
                 title = { Text(stringResource(R.string.create_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -208,38 +218,54 @@ private fun CreateContent(
             )
         },
         bottomBar = {
-            if (!state.busy) {
-                Row(
+            if (!state.busy && !typing) {
+                Column(
                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val big = Modifier.weight(1f).heightIn(min = 56.dp)
-                    if (state.step != CreateStep.Name) {
-                        OutlinedButton(onClick = onBack, modifier = big) { Text(stringResource(R.string.action_back)) }
+                    // Next to the button it explains, so it is never scrolled out of view.
+                    if (blocker != null && roomForReason) {
+                        Text(
+                            blockerText(blocker, state),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    if (state.step == CreateStep.Review) {
-                        Button(
-                            onClick = onCreate,
-                            enabled = blocker == null,
-                            modifier = big,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.tertiary,
-                                contentColor = MaterialTheme.colorScheme.onTertiary,
-                            ),
-                        ) { Text(stringResource(R.string.create_button)) }
-                    } else {
-                        Button(
-                            onClick = { viewModel.onNext(password.peek(), confirm.peek()) },
-                            enabled = blocker == null,
-                            modifier = big,
-                        ) { Text(stringResource(R.string.onb_next)) }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val big = Modifier.weight(1f).heightIn(min = 56.dp)
+                        if (state.step != CreateStep.Name) {
+                            OutlinedButton(onClick = onBack, modifier = big) { Text(stringResource(R.string.action_back)) }
+                        }
+                        if (state.step == CreateStep.Review) {
+                            Button(
+                                onClick = onCreate,
+                                enabled = blocker == null,
+                                modifier = big,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.tertiary,
+                                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                                ),
+                            ) { Text(stringResource(R.string.create_button)) }
+                        } else {
+                            Button(
+                                onClick = { viewModel.onNext(password.peek(), confirm.peek()) },
+                                enabled = blocker == null,
+                                modifier = big,
+                            ) { Text(stringResource(R.string.onb_next)) }
+                        }
                     }
                 }
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
-            StepIndicator(stepNames, state.step.ordinal, Modifier.padding(vertical = 8.dp))
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                .then(if (typing) Modifier.imePadding() else Modifier).padding(horizontal = 20.dp),
+        ) {
+            if (!typing) StepIndicator(stepNames, state.step.ordinal, Modifier.padding(vertical = 8.dp))
             AnimatedContent(
                 targetState = state.step,
                 transitionSpec = {
@@ -330,7 +356,7 @@ private fun CreateContent(
                         CreateStep.Password -> {
                             SecretField(password, stringResource(R.string.unlock_password), enabled)
                             SecretField(confirm, stringResource(R.string.create_confirm), enabled)
-                            StrengthMeter(strength)
+                            if (hasPassword) StrengthMeter(strength)
                             if (shortPassword) {
                                 Text(stringResource(R.string.create_password_short), style = MaterialTheme.typography.bodySmall)
                             }
@@ -360,13 +386,6 @@ private fun CreateContent(
                         }
                         CreateStep.Review -> Review(state, viewModel)
                     }
-                    if (!state.busy && blocker != null && step == state.step) {
-                        Text(
-                            blockerText(blocker, state),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }
@@ -385,7 +404,7 @@ private fun Review(state: CreateUiState, viewModel: CreateViewModel) {
             Summary(stringResource(R.string.create_filesystem), state.fs)
             Summary(stringResource(R.string.create_cipher), state.cipher)
             Summary(stringResource(R.string.unlock_kdf), state.prf)
-            Summary(stringResource(R.string.unlock_pim), state.pim.ifEmpty { none })
+            Summary(stringResource(R.string.create_pim), state.pim.ifEmpty { none })
             Summary(stringResource(R.string.unlock_keyfiles), state.keyfiles.joinToString { it.name }.ifEmpty { none })
         }
     }

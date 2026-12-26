@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.security
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import app.coffer.ui.theme.CofferGreen
 import app.coffer.ui.theme.CofferGold
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -155,12 +158,12 @@ fun LockScreen(appLock: AppLock, mode: AppLockMode) {
             }
         }
     }
-    Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
+    // A phone on its side: the keypad goes beside the title, or it would not fit.
+    val window = LocalConfiguration.current
+    val sideBySide = window.screenHeightDp < 480 && window.screenWidthDp > window.screenHeightDp
+    val key = if (sideBySide) 60.dp else 72.dp
+    val head: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             HexBadge(Icons.Filled.Lock, size = 56.dp, container = CofferGreen, content = CofferGold)
             Spacer(Modifier.height(12.dp))
             Text(title, style = MaterialTheme.typography.headlineSmall)
@@ -181,14 +184,18 @@ fun LockScreen(appLock: AppLock, mode: AppLockMode) {
                 note.orEmpty(),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.heightIn(min = 20.dp),
             )
-            Spacer(Modifier.height(8.dp))
+        }
+    }
+    val pad: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9")
             keys.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     row.forEach { d ->
-                        Key(d, !waiting) {
+                        Key(d, !waiting, key) {
                             if (length < MAX_PIN_INPUT) buffer[length++] = d[0]
                         }
                     }
@@ -197,25 +204,55 @@ fun LockScreen(appLock: AppLock, mode: AppLockMode) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (bio) {
-                    IconKey(CofferIcons.Fingerprint, stringResource(R.string.lock_fingerprint), true, highlight = true, onClick = ::fingerprint)
+                    IconKey(CofferIcons.Fingerprint, stringResource(R.string.lock_fingerprint), true, key, highlight = true, onClick = ::fingerprint)
                 } else {
-                    Spacer(Modifier.size(KEY))
+                    Spacer(Modifier.size(key))
                 }
-                Key("0", !waiting) { if (length < MAX_PIN_INPUT) buffer[length++] = '0' }
-                IconKey(CofferIcons.Backspace, stringResource(R.string.lock_delete), length > 0) {
+                Key("0", !waiting, key) { if (length < MAX_PIN_INPUT) buffer[length++] = '0' }
+                IconKey(CofferIcons.Backspace, stringResource(R.string.lock_delete), length > 0, key) {
                     if (length > 0) buffer[--length] = '\u0000'
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = ::submit,
-                enabled = !waiting && length >= MIN_PIN,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                ),
-            ) { Text(stringResource(R.string.lock_unlock), style = MaterialTheme.typography.titleMedium) }
+        }
+    }
+    val unlock: @Composable () -> Unit = {
+        Button(
+            onClick = ::submit,
+            enabled = !waiting && length >= MIN_PIN,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.tertiary,
+                contentColor = MaterialTheme.colorScheme.onTertiary,
+            ),
+        ) { Text(stringResource(R.string.lock_unlock), style = MaterialTheme.typography.titleMedium) }
+    }
+    Surface(Modifier.fillMaxSize()) {
+        val screen = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+        if (sideBySide) {
+            Row(
+                screen.padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    head()
+                    Spacer(Modifier.height(12.dp))
+                    unlock()
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { pad() }
+            }
+        } else {
+            Column(
+                screen.padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                head()
+                Spacer(Modifier.height(8.dp))
+                pad()
+                Spacer(Modifier.height(12.dp))
+                unlock()
+            }
         }
     }
 }
@@ -225,10 +262,8 @@ private const val MAX_PIN_INPUT = 64
 /** Typed digits plus one free dot, at least [MIN_PIN], at most [MAX_PIN] (longer legacy PINs show all filled). */
 internal fun pinDotCount(length: Int) = maxOf(MIN_PIN, minOf(length + 1, MAX_PIN))
 
-private val KEY = 72.dp
-
 @Composable
-private fun Dot(filled: Boolean, size: androidx.compose.ui.unit.Dp) {
+private fun Dot(filled: Boolean, size: Dp) {
     val c = MaterialTheme.colorScheme
     val fill by animateFloatAsState(if (filled) 1f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "dot")
     Box(
@@ -238,7 +273,7 @@ private fun Dot(filled: Boolean, size: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun Key(digit: String, enabled: Boolean, onClick: () -> Unit) {
+private fun Key(digit: String, enabled: Boolean, size: Dp, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
@@ -246,7 +281,7 @@ private fun Key(digit: String, enabled: Boolean, onClick: () -> Unit) {
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         interactionSource = source,
-        modifier = Modifier.size(KEY).pressScale(source),
+        modifier = Modifier.size(size).pressScale(source),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(digit, style = MaterialTheme.typography.headlineMedium.merge(TabularNums))
@@ -255,7 +290,7 @@ private fun Key(digit: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun IconKey(icon: ImageVector, label: String, enabled: Boolean, highlight: Boolean = false, onClick: () -> Unit) {
+private fun IconKey(icon: ImageVector, label: String, enabled: Boolean, size: Dp, highlight: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val c = MaterialTheme.colorScheme
     Surface(
@@ -265,7 +300,7 @@ private fun IconKey(icon: ImageVector, label: String, enabled: Boolean, highligh
         color = if (highlight) c.primaryContainer else c.surface,
         contentColor = if (highlight) c.onPrimaryContainer else c.onSurfaceVariant,
         interactionSource = source,
-        modifier = Modifier.size(KEY).pressScale(source),
+        modifier = Modifier.size(size).pressScale(source),
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, modifier = Modifier.size(28.dp)) }
     }

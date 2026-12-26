@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package app.coffer.browser
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
@@ -46,7 +60,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -313,7 +326,10 @@ fun BrowserContent(state: BrowserUiState, snackbar: SnackbarHostState, actions: 
                 Breadcrumbs(state.breadcrumbs, actions::onBreadcrumb)
                 AnimatedVisibility(state.busy) { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 AnimatedVisibility(state.exportProgress != null) {
-                  val it = state.exportProgress ?: 0f
+                    // Keeps the last value while the card collapses away.
+                    var last by remember { mutableFloatStateOf(0f) }
+                    state.exportProgress?.let { p -> last = p }
+                    val it = last
                     ProgressCard(
                         stringResource(R.string.export_running),
                         "${(it * 100).toInt()} %",
@@ -340,7 +356,9 @@ fun BrowserContent(state: BrowserUiState, snackbar: SnackbarHostState, actions: 
         },
         bottomBar = {
             AnimatedVisibility(state.moving != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-              val m = state.moving.orEmpty()
+              // Keeps the name while the bar slides away.
+              var m by remember { mutableStateOf("") }
+              state.moving?.let { m = it }
                 BottomAppBar {
                     Text(
                         stringResource(R.string.browser_moving, m.substringAfterLast('/')),
@@ -373,7 +391,7 @@ fun BrowserContent(state: BrowserUiState, snackbar: SnackbarHostState, actions: 
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             val writable = state.canEdit && state.moving == null
             val rename = { e: Entry -> dialog = Dialog.Rename(e) }
             val delete = { e: Entry -> dialog = Dialog.Delete(e) }
@@ -401,7 +419,7 @@ fun BrowserContent(state: BrowserUiState, snackbar: SnackbarHostState, actions: 
                         CofferIcons.FolderOpen,
                         stringResource(R.string.browser_empty),
                         if (s.writable) stringResource(R.string.browser_empty_body) else "",
-                        Modifier.align(Alignment.Center),
+                        Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
                     )
                     vis.isEmpty() -> Text(
                         stringResource(R.string.browser_no_results),
@@ -453,11 +471,13 @@ fun BrowserContent(state: BrowserUiState, snackbar: SnackbarHostState, actions: 
             dialog = null
             actions.onRename(d.entry, it)
         }
-        is Dialog.Delete -> DeleteDialog(stringResource(R.string.browser_delete_title, d.entry.name), { dialog = null }) {
+        is Dialog.Delete -> DeleteDialog(stringResource(R.string.browser_delete_title, d.entry.name),
+            stringResource(if (d.entry.isDir) R.string.browser_delete_body else R.string.browser_delete_body_file), { dialog = null }) {
             dialog = null
             actions.onDelete(d.entry)
         }
-        is Dialog.DeleteSelected -> DeleteDialog(pluralStringResource(R.plurals.selection_delete_title, d.count, d.count), { dialog = null }) {
+        is Dialog.DeleteSelected -> DeleteDialog(pluralStringResource(R.plurals.selection_delete_title, d.count, d.count),
+            stringResource(if (d.count > 1) R.string.browser_delete_body_many else R.string.browser_delete_body), { dialog = null }) {
             dialog = null
             actions.onDeleteSelected()
         }
@@ -568,11 +588,11 @@ private fun SortMenu(expanded: Boolean, current: SortOrder, onDismiss: () -> Uni
 }
 
 @Composable
-private fun DeleteDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun DeleteDialog(title: String, body: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(stringResource(R.string.browser_delete_body)) },
+        text = { Text(body) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.browser_delete), color = MaterialTheme.colorScheme.error)
@@ -590,8 +610,21 @@ private fun Badges(state: BrowserUiState) {
         if (state.hiddenProtected) add(stringResource(R.string.browser_hidden_protected))
     }
     if (chips.isNotEmpty()) {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            chips.forEach { AssistChip(onClick = {}, label = { Text(it, style = MaterialTheme.typography.labelMedium) }) }
+        // Plain labels, not buttons; they wrap when the text is large.
+        FlowRow(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            chips.forEach {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
     if (state.writeDenied) {
@@ -609,6 +642,7 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
     val stem = initial.lastIndexOf('.').takeIf { it > 0 } ?: initial.length
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, stem))) }
     val ok = value.text.isNotBlank()
+    val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -618,9 +652,11 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
                 onValueChange = { value = it },
                 label = { Text(stringResource(R.string.browser_name)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.testTag("name_field"),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (ok) onConfirm(value.text) }),
+                modifier = Modifier.focusRequester(focus).testTag("name_field"),
             )
+            LaunchedEffect(Unit) { focus.requestFocus() }
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(value.text) }, enabled = ok) { Text(stringResource(R.string.browser_ok)) }
@@ -633,17 +669,22 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
 @Composable
 private fun Breadcrumbs(parts: List<String>, onClick: (Int) -> Unit) {
     if (parts.isEmpty()) return
+    // The folder on screen is the last one: keep it in view.
+    val list = rememberLazyListState()
+    LaunchedEffect(parts) { list.animateScrollToItem(parts.size) }
+    val root = stringResource(R.string.browser_root)
     LazyRow(
         Modifier.fillMaxWidth(),
+        state = list,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { FilterChip(selected = false, onClick = { onClick(-1) }, label = { Text("/") }) }
+        item { FilterChip(selected = false, onClick = { onClick(-1) }, label = { Text("/", Modifier.semantics { contentDescription = root }) }) }
         itemsIndexed(parts) { i, p ->
             FilterChip(
                 selected = i == parts.lastIndex,
                 onClick = { onClick(i) },
-                label = { Text(p, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(p, Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }

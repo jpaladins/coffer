@@ -254,40 +254,8 @@ fun UnlockContent(
             SecretField(password, stringResource(R.string.unlock_password), !state.busy, Modifier.shake(failures)) {
                 if (!state.busy && !hiddenMissing) submit(false)
             }
-            AdvancedSection(showAdvanced, { showAdvanced = !showAdvanced }) {
-                OutlinedTextField(
-                    value = state.pim,
-                    onValueChange = onPimChange,
-                    label = { Text(stringResource(R.string.unlock_pim)) },
-                    supportingText = { Text(stringResource(R.string.unlock_pim_help)) },
-                    enabled = !state.busy,
-                    singleLine = true,
-                    shape = Pill,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                KdfPicker(state.prf, enabled = !state.busy, onPrfChange)
-                state.keyfiles.forEach { k ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(k.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        IconButton(onClick = { onRemoveKeyfile(k.uri) }, enabled = !state.busy) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.unlock_remove_keyfile, k.name))
-                        }
-                    }
-                }
-                OutlinedButton(onClick = onAddKeyfile, enabled = !state.busy) { Text(stringResource(R.string.unlock_add_keyfile)) }
-                SwitchRow(stringResource(R.string.unlock_read_only), state.readOnly, !state.busy, onReadOnlyChange)
-                SwitchRow(
-                    stringResource(R.string.unlock_protect_hidden),
-                    state.protectHidden,
-                    !state.busy && !state.readOnly,
-                    onProtectHiddenChange,
-                )
-                if (state.protectHidden) {
-                    Text(stringResource(R.string.unlock_protect_hidden_help), style = MaterialTheme.typography.bodySmall)
-                    SecretField(hiddenPassword, stringResource(R.string.unlock_hidden_password), !state.busy)
-                }
-            }
+            // Messages stay next to the password field: below the open advanced options
+            // they would be off screen.
             // Keeps the last error while the banner collapses away.
             var lastError by remember { mutableStateOf<UnlockPhase.Error?>(null) }
             (state.phase as? UnlockPhase.Error)?.let { lastError = it }
@@ -325,6 +293,40 @@ fun UnlockContent(
             }
             AnimatedVisibility(state.biometricInvalidated, enter = BannerEnter, exit = BannerExit) {
                 StatusBanner(BannerKind.Info, stringResource(R.string.unlock_fingerprint_invalidated))
+            }
+            AdvancedSection(showAdvanced, { showAdvanced = !showAdvanced }) {
+                OutlinedTextField(
+                    value = state.pim,
+                    onValueChange = onPimChange,
+                    label = { Text(stringResource(R.string.unlock_pim)) },
+                    supportingText = { Text(stringResource(R.string.unlock_pim_help)) },
+                    enabled = !state.busy,
+                    singleLine = true,
+                    shape = Pill,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                KdfPicker(state.prf, enabled = !state.busy, onPrfChange)
+                state.keyfiles.forEach { k ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(k.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        IconButton(onClick = { onRemoveKeyfile(k.uri) }, enabled = !state.busy) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.unlock_remove_keyfile, k.name))
+                        }
+                    }
+                }
+                OutlinedButton(onClick = onAddKeyfile, enabled = !state.busy) { Text(stringResource(R.string.unlock_add_keyfile)) }
+                SwitchRow(stringResource(R.string.unlock_read_only), state.readOnly, !state.busy, onReadOnlyChange)
+                SwitchRow(
+                    stringResource(R.string.unlock_protect_hidden),
+                    state.protectHidden,
+                    !state.busy && !state.readOnly,
+                    onProtectHiddenChange,
+                )
+                if (state.protectHidden) {
+                    Text(stringResource(R.string.unlock_protect_hidden_help), style = MaterialTheme.typography.bodySmall)
+                    SecretField(hiddenPassword, stringResource(R.string.unlock_hidden_password), !state.busy)
+                }
             }
             if (!state.busy && rememberAvailable && !state.hasRemembered) {
                 SwitchRow(stringResource(R.string.unlock_remember), remember, true, onRememberChange)
@@ -498,7 +500,8 @@ private fun KdfPicker(selected: String?, enabled: Boolean, onChange: (String?) -
             value = selected ?: auto,
             onValueChange = {},
             readOnly = true,
-            singleLine = true,
+            // Two lines when the text is large, never cut.
+            maxLines = 2,
             enabled = enabled,
             shape = Pill,
             label = { Text(stringResource(R.string.unlock_kdf)) },

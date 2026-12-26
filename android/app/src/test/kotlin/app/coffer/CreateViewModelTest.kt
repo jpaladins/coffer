@@ -69,7 +69,7 @@ class CreateViewModelTest {
 
     private class Env(
         val vm: CreateViewModel, val native: Native, val opener: Opener, val store: FakeStore, val guard: LockGuard,
-        val docs: FakeDocuments, val ongoing: OngoingWork,
+        val docs: FakeDocuments, val ongoing: OngoingWork, val prefs: app.coffer.settings.UiPrefs,
     )
 
     private fun TestScope.env(fail: CofferException? = null, available: Long? = null): Env {
@@ -80,7 +80,8 @@ class CreateViewModelTest {
         val guard = LockGuard()
         val docs = FakeDocuments().also { it.available = available }
         val ongoing = OngoingWork()
-        return Env(CreateViewModel(sm, native, docs, guard, ongoing), native, opener, store, guard, docs, ongoing)
+        val prefs = app.coffer.settings.UiPrefs(MemoryPrefs())
+        return Env(CreateViewModel(sm, native, docs, guard, ongoing, prefs), native, opener, store, guard, docs, ongoing, prefs)
     }
 
     private fun CreateViewModel.ready() {
@@ -235,6 +236,8 @@ class CreateViewModelTest {
         assertEquals("AES", e.native.options!!.cipher)
         assertEquals("SHA-512", e.native.options!!.prf)
         assertTrue(e.store.state.value.any { it.uri == "content://d/Coffer.hc" })
+        // It was just opened: the list must not say "Never opened" later.
+        assertTrue((fx as CreateEffect.Opened).vaultId in e.prefs.lastAccess.first())
         assertEquals(0, e.guard.held.value)
         assertNull(e.ongoing.current.value)
     }
