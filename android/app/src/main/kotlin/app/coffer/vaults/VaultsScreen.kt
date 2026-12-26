@@ -143,7 +143,7 @@ fun VaultsContent(
             AnimatedVisibility(state.vaults.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
                 ExtendedFloatingActionButton(
                     onClick = { addSheet = true },
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.vaults_add)) },
                     text = { Text(stringResource(R.string.vaults_add)) },
                     containerColor = MaterialTheme.colorScheme.tertiary,
                     contentColor = MaterialTheme.colorScheme.onTertiary,

@@ -382,7 +382,7 @@ fun BrowserContent(state: BrowserUiState, snackbar: SnackbarHostState, actions: 
             ) {
                 ExtendedFloatingActionButton(
                     onClick = actions::onImport,
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.browser_import)) },
                     text = { Text(stringResource(R.string.browser_import)) },
                     containerColor = MaterialTheme.colorScheme.tertiary,
                     contentColor = MaterialTheme.colorScheme.onTertiary,
